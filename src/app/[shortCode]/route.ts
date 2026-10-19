@@ -1,15 +1,19 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse, after } from 'next/server'
-import { BLOCKED_HOSTNAMES } from '@/lib/utils'
 import { toAndroidLaunchUri } from '@/lib/deeplinks'
 import { getBrowser, getDevice, getOS, isAndroid, isIOS } from '@/lib/userAgent'
-import { withForwardedParams } from '@/lib/forwardParams'
 import {
   destinationDomain,
   referrerDomain,
   sendClickToServerContainer,
 } from '@/lib/sgtm'
-import { isAutoTagEnabled, withShortLinkAttribution } from '@/lib/shortLinkAttribution'
+import {
+  htmlEscape,
+  isSafeUrl,
+  jsonEscapeForHtml,
+  resolveDestination,
+  supportsIntentRedirect,
+} from '@/lib/redirectSafety'
 import type { Database } from '@/types/database'
 
 // This route only calls SECURITY DEFINER RPCs (get_link_by_short_code,
@@ -26,87 +30,8 @@ function isMobile(userAgent: string): boolean {
   return isIOS(userAgent) || isAndroid(userAgent)
 }
 
-// A bare Android WebView only understands intent: URIs if its host app
-// intercepts them; otherwise the redirect dead-ends on ERR_UNKNOWN_URL_SCHEME.
-// Full browsers (no "; wv)" marker — Chrome, Samsung Internet, Firefox) all
-// parse intent:, as do Meta's in-app browsers. Everyone else keeps the
-// graceful interstitial.
-function supportsIntentRedirect(userAgent: string): boolean {
-  const isWebView = /;\s*wv\)/i.test(userAgent)
-  if (!isWebView) return true
-  return /\b(Instagram|FBAV|FBAN|FB_IAB)\b/i.test(userAgent)
-}
-
-const SAFE_DEEP_LINK_SCHEMES = new Set([
-  'http:', 'https:',
-  // App-specific schemes used by the deep link system
-  'youtube:', 'vnd.youtube:', 'instagram:', 'twitter:', 'tiktok:',
-  'spotify:', 'linkedin:', 'fb:', 'reddit:', 'whatsapp:', 'tg:',
-  'discord:', 'slack:', 'pinterest:', 'snapchat:', 'twitch:', 'nflx:',
-  'soundcloud:', 'comgooglemaps:', 'google.navigation:', 'maps:', 'geo:',
-  'com.amazon.mobile.shopping:', 'ebay:', 'airbnb:', 'uber:', 'venmo:',
-  'cashapp:', 'paypal:', 'medium:', 'github:', 'zoomus:',
-])
-
-function isSafeUrl(url: string): boolean {
-  const lower = url.toLowerCase().trim()
-  if (lower.startsWith('javascript:') || lower.startsWith('data:') || lower.startsWith('vbscript:')) {
-    return false
-  }
-  const colonIndex = lower.indexOf(':')
-  if (colonIndex === -1) return false
-  const scheme = lower.slice(0, colonIndex + 1)
-  if (!SAFE_DEEP_LINK_SCHEMES.has(scheme)) return false
-  if (scheme === 'http:' || scheme === 'https:') {
-    try {
-      const parsed = new URL(url)
-      if (BLOCKED_HOSTNAMES.test(parsed.hostname)) return false
-    } catch {
-      return false
-    }
-  }
-  return true
-}
-
-function jsonEscapeForHtml(value: string): string {
-  return JSON.stringify(value)
-    .replace(/</g, '\\u003c')
-    .replace(/>/g, '\\u003e')
-}
-
-function htmlEscape(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-}
-
 const SHORT_DOMAIN = process.env.NEXT_PUBLIC_SHORT_DOMAIN || 'tws.bio'
 
-/**
- * Resolve the URL a visitor is actually sent to.
- *
- * Two steps, in this order:
- *  1. Carry through the attribution that arrived with the click, so a paid
- *     click keeps its `gclid` and its campaign.
- *  2. Only if the click brought none, stamp the link's own campaign, so a bare
- *     share still lands in GA4 as a named link instead of an anonymous
- *     `tws.bio / referral`.
- *
- * Both steps append query parameters only, so a destination that passed
- * `isSafeUrl` before this call still passes it. Validation therefore stays
- * where it is, ahead of the rewrite.
- */
-function resolveDestination(
-  destination: string,
-  incoming: URLSearchParams,
-  shortCode: string,
-): string {
-  const forwarded = withForwardedParams(destination, incoming)
-  if (!isAutoTagEnabled()) return forwarded
-  return withShortLinkAttribution(forwarded, incoming, shortCode, SHORT_DOMAIN)
-}
 
 // Branded dark shell shared by the deep-link interstitial and dead-link pages.
 // The CSP (default-src 'none') blocks every external asset, so everything is
@@ -327,7 +252,7 @@ export async function GET(
     // params. The deep link itself is left alone: app schemes are not URLs in
     // the sense URLSearchParams expects.
     const fallbackUrl = rawFallbackUrl
-      ? resolveDestination(rawFallbackUrl, request.nextUrl.searchParams, link.short_code)
+      ? resolveDestination(rawFallbackUrl, request.nextUrl.searchParams, link.short_code, SHORT_DOMAIN)
       : null
 
     if (deepLink && isSafeUrl(deepLink) && fallbackUrl) {
@@ -425,7 +350,7 @@ window.addEventListener('pagehide', function () {
     return deadLinkResponse(403, '403 — FLAGGED AS UNSAFE', 'This destination has been flagged as unsafe and cannot be opened.', homeUrl)
   }
   return NextResponse.redirect(
-    resolveDestination(link.original_url, request.nextUrl.searchParams, link.short_code),
+    resolveDestination(link.original_url, request.nextUrl.searchParams, link.short_code, SHORT_DOMAIN),
     { headers: { 'Cache-Control': 'no-store' } },
   )
 }
