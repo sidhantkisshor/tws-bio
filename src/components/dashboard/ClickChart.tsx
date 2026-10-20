@@ -12,7 +12,7 @@ import {
 
 interface ClickChartProps {
   data: { date: string; clicks: number }[]
-  /** True when the underlying click query failed — renders a distinct
+  /** True when the underlying click query failed: renders a distinct
    * message from the zero-clicks empty state so a swallowed error doesn't
    * read as "this link genuinely has no clicks yet". */
   error?: boolean

@@ -1,15 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, DM_Serif_Display } from "next/font/google";
-import { Toaster } from "@/components/ui/sonner";
+import { Inter } from "next/font/google";
 import "./globals.css";
 
+// DM Serif Display lives in ./fonts.ts and is applied only by the pages that
+// use it. The <Toaster /> sits with the surfaces that toast (home, /login,
+// the dashboard layout), so pages that never toast skip sonner.
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
-const dmSerif = DM_Serif_Display({
-  weight: "400",
-  subsets: ["latin"],
-  style: "italic",
-  variable: "--font-dm-serif",
-});
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"),
@@ -40,11 +36,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`dark ${inter.variable} ${dmSerif.variable}`}>
-      <body className={inter.className}>
-        {children}
-        <Toaster />
-      </body>
+    <html lang="en" className={`dark ${inter.variable}`}>
+      <body className={inter.className}>{children}</body>
     </html>
   );
 }
