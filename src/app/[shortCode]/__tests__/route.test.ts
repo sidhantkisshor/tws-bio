@@ -35,7 +35,8 @@ vi.mock('next/server', async (importOriginal) => ({
 const CODE = 'abc123'
 const LINK_ID = '5f0c2b1e-8d4a-4c3b-9e2f-1a7d6c5b4e3f'
 const DESTINATION = 'https://twsgurukulx.com/course'
-// A bare click lands on the destination stamped with the link's own campaign.
+// A bare click with no referrer lands on the destination stamped with the
+// link's own campaign, with the short domain as its source.
 const TAGGED_DESTINATION = `${DESTINATION}?utm_source=tws.bio&utm_medium=short_link&utm_campaign=${CODE}`
 const VIDEO_URL = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
 
@@ -105,11 +106,10 @@ function serve(link: LinkRow) {
   results.get_link_by_short_code = { data: [link], error: null }
 }
 
-function visit(shortCode: string, { method = 'GET', userAgent = CHROME_DESKTOP } = {}) {
-  const request = new NextRequest(`https://tws.bio/${shortCode}`, {
-    method,
-    headers: { 'user-agent': userAgent },
-  })
+function visit(shortCode: string, { method = 'GET', userAgent = CHROME_DESKTOP, referer = '' } = {}) {
+  const headers: Record<string, string> = { 'user-agent': userAgent }
+  if (referer) headers.referer = referer
+  const request = new NextRequest(`https://tws.bio/${shortCode}`, { method, headers })
   return GET(request, { params: Promise.resolve({ shortCode }) })
 }
 
@@ -263,6 +263,36 @@ describe('GET /[shortCode], a standard link', () => {
     const res = await visit(CODE, { userAgent: CUBOT })
     expect(res.status).toBe(307)
     await expectOneClick()
+  })
+})
+
+describe('GET /[shortCode], the default utm_source', () => {
+  it('names the site the link was clicked on', async () => {
+    const res = await visit(CODE, { referer: 'https://www.youtube.com/watch?v=x' })
+    expect(res.status).toBe(307)
+    expect(res.headers.get('location')).toBe(
+      `${DESTINATION}?utm_source=youtube.com&utm_medium=short_link&utm_campaign=${CODE}`,
+    )
+  })
+
+  it("adds no utm params at all on a click from one of the business's own sites", async () => {
+    const res = await visit(CODE, { referer: 'https://tradingwithsidhant.com/' })
+    expect(res.status).toBe(307)
+    expect(res.headers.get('location')).toBe(DESTINATION)
+  })
+
+  it('keeps utm_source=tws.bio when the click has no referrer', async () => {
+    const res = await visit(CODE)
+    expect(res.status).toBe(307)
+    expect(res.headers.get('location')).toBe(TAGGED_DESTINATION)
+  })
+
+  it('stamps the deep-link web fallback with the same source', async () => {
+    serve(makeDeepLink())
+    const res = await visit(CODE, { userAgent: IPHONE_SAFARI, referer: 'https://l.instagram.com/' })
+    expect(res.status).toBe(200)
+    const fallback = `${VIDEO_URL}&utm_source=l.instagram.com&utm_medium=short_link&utm_campaign=${CODE}`
+    expect(await res.text()).toContain(JSON.stringify(fallback))
   })
 })
 

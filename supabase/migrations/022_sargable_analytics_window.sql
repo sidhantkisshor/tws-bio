@@ -1,25 +1,51 @@
--- Migration 022: Index-friendly date window in the analytics RPCs (audit db-1)
+-- Migration 022: Index-friendly date window and IST chart days in the
+-- analytics RPCs (audit db-1)
 --
--- NOT APPLIED as of 2026-10-19. Run the preflight below against the remote
+-- NOT APPLIED as of 2026-10-20. Run the preflight below against the remote
 -- database first: the remote has drifted from these files before (CLAUDE.md).
 --
+-- DEPLOY ORDER: apply this right before the app deploy that moves the
+-- dashboard to IST days (CHART_TIME_ZONE, rangeWindow and dayKey in
+-- src/lib/analytics.ts). Until both are live, the app's day keys and this
+-- function's day labels disagree for clicks made between 00:00 and 05:30 IST
+-- (18:30 to 24:00 UTC). Those clicks chart under the wrong day, and one end of
+-- a window can drop them from the chart: the first day while only the IST app
+-- is live, the last day while only this migration is. Totals and breakdowns
+-- are unaffected, since they count from p_since and carry no day labels.
+--
 -- What changes: the six aggregation RPCs from 014 are replaced in place. Their
--- signatures, return types, GROUP BY expressions, STABLE, SET search_path,
--- SECURITY INVOKER (the default, so the clicks RLS policy still applies) and
--- grants stay as they are. Only the date filter changes:
---   before: (p_since IS NULL OR clicked_at >= p_since)
---   after:  clicked_at >= COALESCE(p_since, '-infinity'::timestamptz)
+-- signatures, return types, STABLE, SET search_path, SECURITY INVOKER (the
+-- default, so the clicks RLS policy still applies) and grants stay as they
+-- are. Two things change:
+--   1. The date filter, in all six:
+--        before: (p_since IS NULL OR clicked_at >= p_since)
+--        after:  clicked_at >= COALESCE(p_since, '-infinity'::timestamptz)
+--   2. The day a click is charted under, in get_clicks_over_time only (its
+--      SELECT and its GROUP BY):
+--        before: date_trunc('day', clicked_at)::date            (UTC date)
+--        after:  (clicked_at AT TIME ZONE 'Asia/Kolkata')::date  (IST date)
+--      The other five GROUP BY expressions stay as they are.
 --
--- Why: SET search_path stops Postgres from inlining these functions, so each
--- body is planned once with p_since unknown. In that plan "p_since IS NULL OR
--- ..." cannot be an index condition: only link_id reaches the
--- (link_id, clicked_at DESC) index, and every click the links ever had is read
--- and then filtered by date. The COALESCE form is a plain range on clicked_at,
--- so a 7-day view reads only 7 days of index entries.
+-- Why the filter: SET search_path stops Postgres from inlining these
+-- functions, so each body is planned once with p_since unknown. In that plan
+-- "p_since IS NULL OR ..." cannot be an index condition: only link_id reaches
+-- the (link_id, clicked_at DESC) index, and every click the links ever had is
+-- read and then filtered by date. The COALESCE form is a plain range on
+-- clicked_at, so a 7-day view reads only 7 days of index entries.
 --
--- Behavior: unchanged for every row that has a clicked_at. The column is
--- nullable (DEFAULT now()); a row without one used to count in "all time" and
--- no longer does. Preflight 4 shows whether any exist.
+-- Why the day: the owner chose India Standard Time for every chart and window
+-- on 2026-10-20. IST is UTC+5:30 all year (no daylight saving), and the app
+-- now starts each window at IST midnight and labels each day with its IST
+-- date. date_trunc on a timestamptz took the date in the session's TimeZone
+-- (UTC here); AT TIME ZONE names the zone, so the label no longer depends on
+-- that setting. Only the SELECT and GROUP BY use it, so the date filter stays
+-- an index range.
+--
+-- Behavior: totals and breakdowns are unchanged for every row that has a
+-- clicked_at. The column is nullable (DEFAULT now()); a row without one used
+-- to count in "all time" and no longer does. Preflight 4 shows whether any
+-- exist. Chart days move: a click made between 00:00 and 05:30 IST now shows
+-- under its IST date, one day after its UTC date.
 --
 -- PREFLIGHT (read-only)
 --
@@ -76,17 +102,29 @@
 --      RESET enable_seqscan;
 --
 -- VERIFY after applying: preflight 2 still returns six rows, now with the
--- COALESCE filter, and preflight 5 returns the numbers it did before.
+-- COALESCE filter, and get_clicks_over_time groups by
+-- (clicked_at AT TIME ZONE 'Asia/Kolkata')::date. Preflight 5 returns the
+-- numbers it did before. The IST days still hold every click in a window, so
+-- this returns true:
+--   SELECT COALESCE((SELECT sum(clicks) FROM public.get_clicks_over_time(
+--            ARRAY(SELECT id FROM public.links), now() - interval '30 days')), 0)
+--        = public.get_total_clicks(ARRAY(SELECT id FROM public.links),
+--                                  now() - interval '30 days') AS days_add_up;
 --
 -- ROLLBACK: re-run 014_analytics_aggregation_rpcs.sql (or the definitions
 -- saved from preflight 2). It is six CREATE OR REPLACE statements with the
--- same signatures, so it puts the old filter back in place.
+-- same signatures, so it puts the old filter back in place. It also puts the
+-- UTC day labels back, so roll the app back to UTC days with it: under the
+-- IST app, UTC labels make the first day of every window drop its 00:00-05:30
+-- IST clicks.
 
 BEGIN;
 
 -- ============================================================================
 -- Clicks over time (one row per day)
 -- ============================================================================
+-- Each click is charted under its date in India (IST, UTC+5:30), the same day
+-- the app's dayKey and rangeWindow use (src/lib/analytics.ts).
 CREATE OR REPLACE FUNCTION public.get_clicks_over_time(
   p_link_ids uuid[],
   p_since timestamptz
@@ -96,11 +134,11 @@ LANGUAGE sql
 STABLE
 SET search_path = 'public'
 AS $$
-  SELECT date_trunc('day', clicked_at)::date AS day, count(*) AS clicks
+  SELECT (clicked_at AT TIME ZONE 'Asia/Kolkata')::date AS day, count(*) AS clicks
   FROM clicks
   WHERE link_id = ANY(p_link_ids)
     AND clicked_at >= COALESCE(p_since, '-infinity'::timestamptz)
-  GROUP BY date_trunc('day', clicked_at)::date
+  GROUP BY (clicked_at AT TIME ZONE 'Asia/Kolkata')::date
   ORDER BY day;
 $$;
 

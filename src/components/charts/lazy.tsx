@@ -53,7 +53,8 @@ export function LazyClickChart(props: ComponentProps<typeof ClickChart>) {
   )
 }
 
-// ClicksOverTimeChart is a re-export of ClickChart, so one loader serves both.
+// The same chart, under the name the analytics, campaign and link detail
+// pages import.
 export { LazyClickChart as LazyClicksOverTimeChart }
 
 export function LazyBarChart(props: ComponentProps<typeof BarChart>) {

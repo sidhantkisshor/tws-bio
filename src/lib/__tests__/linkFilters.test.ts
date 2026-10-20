@@ -1,9 +1,8 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
   applyLinkFilters,
   applyLinkSort,
   fillDailyClicks,
-  sparklineWindow,
   type LinkFilters,
   type SortOption,
 } from '@/lib/linkFilters'
@@ -133,57 +132,9 @@ describe('applyLinkSort', () => {
   })
 })
 
-describe('sparklineWindow on a server in India (UTC+5:30)', () => {
-  const originalTz = process.env.TZ
-
-  beforeAll(() => {
-    process.env.TZ = 'Asia/Kolkata'
-  })
-
-  afterAll(() => {
-    process.env.TZ = originalTz
-  })
-
-  it('ends on the UTC date even after the local date has rolled over', () => {
-    // 20:00 UTC on the 19th is already 01:30 on the 20th in IST.
-    const { since, keys } = sparklineWindow(new Date('2026-10-19T20:00:00Z'))
-    expect(since).toBe('2026-10-06T00:00:00.000Z')
-    expect(keys).toHaveLength(14)
-    expect(keys[0]).toBe('2026-10-06')
-    expect(keys[13]).toBe('2026-10-19')
-  })
-
-  it('moves to the next window exactly at UTC midnight', () => {
-    expect(sparklineWindow(new Date('2026-10-19T23:59:59.999Z')).since).toBe(
-      '2026-10-06T00:00:00.000Z'
-    )
-    const { since, keys } = sparklineWindow(new Date('2026-10-20T00:00:00.000Z'))
-    expect(since).toBe('2026-10-07T00:00:00.000Z')
-    expect(keys[13]).toBe('2026-10-20')
-  })
-
-  it('crosses a month end without skipping or repeating a day', () => {
-    const { since, keys } = sparklineWindow(new Date('2026-03-05T12:00:00Z'))
-    expect(since).toBe('2026-02-20T00:00:00.000Z')
-    expect(keys).toStrictEqual([
-      '2026-02-20',
-      '2026-02-21',
-      '2026-02-22',
-      '2026-02-23',
-      '2026-02-24',
-      '2026-02-25',
-      '2026-02-26',
-      '2026-02-27',
-      '2026-02-28',
-      '2026-03-01',
-      '2026-03-02',
-      '2026-03-03',
-      '2026-03-04',
-      '2026-03-05',
-    ])
-  })
-})
-
+// sparklineWindow, which makes the keys, lives in analytics.ts with the rest of
+// the IST day math, so its specs (and the one that feeds its keys through
+// fillDailyClicks) are in analyticsRange.test.ts.
 describe('fillDailyClicks', () => {
   const keys = ['2026-10-17', '2026-10-18', '2026-10-19']
 
@@ -213,17 +164,5 @@ describe('fillDailyClicks', () => {
 
   it('gives all zeros for a link with no clicks', () => {
     expect(fillDailyClicks(keys, [])).toStrictEqual([0, 0, 0])
-  })
-
-  it('fills the full 14-day window the page asks for', () => {
-    const window = sparklineWindow(new Date('2026-10-19T08:00:00Z'))
-    const filled = fillDailyClicks(window.keys, [
-      { day: '2026-10-06', clicks: 1 },
-      { day: '2026-10-19', clicks: 3 },
-    ])
-    expect(filled).toHaveLength(14)
-    expect(filled[0]).toBe(1)
-    expect(filled[13]).toBe(3)
-    expect(filled.slice(1, 13).every((n) => n === 0)).toBe(true)
   })
 })

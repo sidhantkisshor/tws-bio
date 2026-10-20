@@ -72,32 +72,11 @@ export function applyLinkSort<Q extends SortableQuery>(query: Q, sort: SortOptio
   }
 }
 
-// Per-row click trend on the Links page. Day keys are UTC dates, the same days
-// get_clicks_over_time buckets clicks into, so the fill can't land a day off
-// whatever timezone the server runs in.
-
-export const SPARKLINE_DAYS = 14
-
-const MS_PER_DAY = 24 * 60 * 60 * 1000
-
-/**
- * The window for `days` daily buckets that end today (UTC). `since` is UTC
- * midnight `days - 1` days ago, to send as p_since, and `keys` holds one
- * YYYY-MM-DD date per bucket, oldest first.
- */
-export function sparklineWindow(
-  now: Date,
-  days: number = SPARKLINE_DAYS
-): { since: string; keys: string[] } {
-  const todayUTC = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
-  const start = todayUTC - (days - 1) * MS_PER_DAY
-  return {
-    since: new Date(start).toISOString(),
-    keys: Array.from({ length: days }, (_, i) =>
-      new Date(start + i * MS_PER_DAY).toISOString().slice(0, 10)
-    ),
-  }
-}
+// Per-row click trend on the Links page. The day keys come from
+// sparklineWindow in analytics.ts: IST dates, the same days
+// get_clicks_over_time buckets clicks into. It lives there, beside the one
+// day-boundary definition, because importing analytics.ts here would put the
+// server Supabase client (and next/headers) in ExportLinksButton's bundle.
 
 /**
  * One click count per key, oldest first, 0 for a day with no row. Rows outside

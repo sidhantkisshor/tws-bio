@@ -31,9 +31,9 @@ export default async function DashboardPage() {
   }
 
   // The current 30-day window and the immediately-preceding 30-day window
-  // (used for prior-period trend deltas below). These are the same whole UTC
+  // (used for prior-period trend deltas below). These are the same whole IST
   // days Analytics and the detail pages use for "30d", so the chart buckets
-  // line up with the RPC's UTC day labels whatever the server time zone.
+  // line up with the RPC's IST day labels whatever the server time zone.
   const { since: windowStart, priorSince: prevWindowStart, days } = rangeWindow('30d')
 
   // Fetch stats in parallel
@@ -185,7 +185,7 @@ export default async function DashboardPage() {
       // Day buckets aggregated DB-side via the SECURITY INVOKER RPC (clicks
       // RLS applies, since it runs as the logged-in user) instead of one raw
       // row per click, which silently undercounted past PostgREST's 1000-row
-      // response cap. `since` pins the RPC to the same UTC-anchored window
+      // response cap. `since` pins the RPC to the same IST-midnight window
       // boundary used by the prior-period count below.
       getClicksOverTimeResult({
         timeRange: '30d',

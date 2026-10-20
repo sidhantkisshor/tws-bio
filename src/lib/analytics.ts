@@ -2,9 +2,9 @@ import { createClient } from '@/lib/supabase/server'
 
 export type TimeRange = '7d' | '30d' | '90d' | 'all'
 
-// Range vocabulary and day buckets. Overview, Analytics and the detail pages
-// all take their window and chart days from here, so a "30 day" number means
-// the same 30 days on every page.
+// Range vocabulary and day buckets. Overview, Analytics, the detail pages and
+// the Links page sparklines all take their window and chart days from here, so
+// a "30 day" number means the same 30 days on every page.
 
 /** Whole days in each bounded range. */
 export const RANGE_DAYS: Readonly<Record<Exclude<TimeRange, 'all'>, number>> = {
@@ -14,6 +14,35 @@ export const RANGE_DAYS: Readonly<Record<Exclude<TimeRange, 'all'>, number>> = {
 }
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000
+
+/**
+ * The zone every chart day and range window is counted in: India Standard
+ * Time, the owner's choice (2026-10-20). The database buckets clicks the same
+ * way: get_clicks_over_time labels each one with
+ * (clicked_at AT TIME ZONE 'Asia/Kolkata')::date (migration 022), so the
+ * windows and day keys built here match the days the RPC returns. A move to
+ * another zone changes this, the offset below and that RPC together.
+ */
+export const CHART_TIME_ZONE = 'Asia/Kolkata'
+
+/**
+ * How far CHART_TIME_ZONE runs ahead of UTC. IST is UTC+5:30 all year, with
+ * no daylight saving, so a fixed offset is exact and every day is 24 hours.
+ * The day math below uses only this and UTC, never the server's own zone.
+ */
+export const CHART_UTC_OFFSET_MS = (5 * 60 + 30) * 60 * 1000
+
+/** Midnight in India that starts the day holding `ms`, as an epoch time. */
+function chartDayStart(ms: number): number {
+  // Shifted by the offset, the IST wall clock reads as UTC, so flooring to a
+  // whole UTC day lands on IST midnight.
+  return Math.floor((ms + CHART_UTC_OFFSET_MS) / MS_PER_DAY) * MS_PER_DAY - CHART_UTC_OFFSET_MS
+}
+
+/** The start of the first of `days` whole days that end with today. */
+function windowStart(now: Date, days: number): number {
+  return chartDayStart(now.getTime()) - (days - 1) * MS_PER_DAY
+}
 
 /**
  * Reads a `?range=` value. Analytics used to write bare day counts ('7', '30',
@@ -43,18 +72,18 @@ export type BoundedRangeWindow = { since: Date; priorSince: Date; days: number }
 export type RangeWindow = BoundedRangeWindow | { since: null; priorSince: null; days: null }
 
 /**
- * The window a range covers: `days` whole UTC days with today as the last
+ * The window a range covers: `days` whole IST days with today as the last
  * one, and `priorSince`, the start of the same-length window just before it.
- * A rolling `now - N days` start gave N+1 chart buckets with a partial first
- * day, which always read as growth. 'all' has no bounds.
+ * Both bounds are IST midnight, which as an instant is 18:30 UTC on the date
+ * before. A rolling `now - N days` start gave N+1 chart buckets with a partial
+ * first day, which always read as growth. 'all' has no bounds.
  */
 export function rangeWindow(range: Exclude<TimeRange, 'all'>, now?: Date): BoundedRangeWindow
 export function rangeWindow(range: TimeRange, now?: Date): RangeWindow
 export function rangeWindow(range: TimeRange, now: Date = new Date()): RangeWindow {
   if (range === 'all') return { since: null, priorSince: null, days: null }
   const days = RANGE_DAYS[range]
-  const todayStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
-  const since = todayStart - (days - 1) * MS_PER_DAY
+  const since = windowStart(now, days)
   return {
     since: new Date(since),
     priorSince: new Date(since - days * MS_PER_DAY),
@@ -69,17 +98,29 @@ export interface DailyClicks {
 }
 
 /**
- * The day a moment is charted under, as 'YYYY-MM-DD'. Days are UTC to match
- * get_clicks_over_time, which buckets with date_trunc in the database's UTC
- * session. Charts take their day labels from here, so moving them to another
- * time zone starts with this line (and that RPC).
+ * The day a moment is charted under, as 'YYYY-MM-DD': its calendar date in
+ * India, the same label get_clicks_over_time gives a click made then (see
+ * CHART_TIME_ZONE). Charts and sparklines take their day labels from here.
  */
 export function dayKey(date: Date): string {
-  return date.toISOString().slice(0, 10)
+  return new Date(date.getTime() + CHART_UTC_OFFSET_MS).toISOString().slice(0, 10)
+}
+
+/** Midnight in India that starts a 'YYYY-MM-DD' day, as an epoch time. */
+function dayKeyStart(key: string): number {
+  // A bare 'YYYY-MM-DD' parses as UTC midnight. IST midnight on the same date
+  // comes 5:30 earlier.
+  return Date.parse(key) - CHART_UTC_OFFSET_MS
+}
+
+/** `length` consecutive day keys, oldest first, from the day holding `start`. */
+function dayKeysFrom(start: number, length: number): string[] {
+  // IST has no daylight saving, so each 24-hour step is exactly the next date.
+  return Array.from({ length }, (_, i) => dayKey(new Date(start + i * MS_PER_DAY)))
 }
 
 /**
- * One row per day, oldest first, for exactly `days` days from the day that
+ * One row per IST day, oldest first, for exactly `days` days from the day that
  * holds `since`. get_clicks_over_time only returns days that have clicks, and
  * a chart fed only those draws a slope across the empty days between them.
  * Rows outside the window are dropped. With no window (rangeWindow('all')),
@@ -100,20 +141,35 @@ export function zeroFillDays(
   let start: number
   let length: number
   if (since && days !== null) {
-    start = since.getTime()
+    start = chartDayStart(since.getTime())
     length = days
   } else {
     const dataDays = Array.from(clicksByDay.keys()).sort()
     if (dataDays.length === 0) return []
-    // A bare 'YYYY-MM-DD' parses as UTC midnight.
-    start = Date.parse(dataDays[0])
-    length = Math.round((Date.parse(dataDays[dataDays.length - 1]) - start) / MS_PER_DAY) + 1
+    start = dayKeyStart(dataDays[0])
+    length = Math.round((dayKeyStart(dataDays[dataDays.length - 1]) - start) / MS_PER_DAY) + 1
   }
 
-  return Array.from({ length }, (_, i) => {
-    const date = dayKey(new Date(start + i * MS_PER_DAY))
-    return { date, clicks: clicksByDay.get(date) ?? 0 }
-  })
+  return dayKeysFrom(start, length).map((date) => ({ date, clicks: clicksByDay.get(date) ?? 0 }))
+}
+
+/** Days in each Links page sparkline. */
+export const SPARKLINE_DAYS = 14
+
+/**
+ * The window for `days` daily buckets that end today, for the Links page
+ * sparklines. `since` is IST midnight `days - 1` days ago, to send as
+ * p_since, and `keys` holds one 'YYYY-MM-DD' IST date per bucket, oldest
+ * first: the days get_clicks_over_time returns. It lives here, not beside
+ * fillDailyClicks in linkFilters.ts, because that file ships to the browser
+ * and this one imports the server Supabase client.
+ */
+export function sparklineWindow(
+  now: Date,
+  days: number = SPARKLINE_DAYS
+): { since: string; keys: string[] } {
+  const start = windowStart(now, days)
+  return { since: new Date(start).toISOString(), keys: dayKeysFrom(start, days) }
 }
 
 /** A count as getTotalClicksResult returns it. */

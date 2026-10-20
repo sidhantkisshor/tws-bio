@@ -259,6 +259,24 @@ describe('resolveDestination', () => {
     )
   })
 
+  it('stamps the source it is given, such as the referring site, as utm_source', () => {
+    expect(resolveDestination('https://twsgurukulx.com/course', qs(''), 'course', 'youtube.com')).toBe(
+      'https://twsgurukulx.com/course?utm_source=youtube.com&utm_medium=short_link&utm_campaign=course',
+    )
+  })
+
+  it('stamps nothing when the source is null', () => {
+    expect(resolveDestination('https://twsgurukulx.com/course', qs(''), 'course', null)).toBe(
+      'https://twsgurukulx.com/course',
+    )
+  })
+
+  it("still forwards the click's own params when the source is null", () => {
+    expect(
+      resolveDestination('https://twsgurukulx.com/course', qs('gclid=abc123&utm_source=instagram'), 'course', null),
+    ).toBe('https://twsgurukulx.com/course?gclid=abc123&utm_source=instagram')
+  })
+
   it("keeps the click's own utm tags and adds no default", () => {
     const out = resolveDestination(
       'https://twsgurukulx.com/course',

@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { toDateTimeLocalValue } from '@/lib/datetime'
 import { checkLinkEdit, type LinkEditContext, type LinkEditFields } from '@/lib/linkEdit'
 
 const blank: LinkEditFields = {
@@ -15,7 +16,7 @@ const NOW = new Date('2026-10-19T12:00:00.000Z')
 function check(fields: Partial<LinkEditFields>, context: Partial<LinkEditContext> = {}) {
   return checkLinkEdit(
     { ...blank, ...fields },
-    { isDeepLink: false, totalClicks: 0, storedExpiresAt: null, now: NOW, ...context },
+    { isDeepLink: false, totalClicks: 0, storedExpiresAt: null, storedMaxClicks: null, now: NOW, ...context },
   )
 }
 
@@ -110,6 +111,28 @@ describe('expiry for a viewer in India (UTC+5:30)', () => {
     expect(result.update.expires_at).toBe(stored)
   })
 
+  it('writes an untouched expiry back even once it has passed', () => {
+    const stored = '2026-10-01T06:15:42+00:00'
+    const result = check({ expiresAt: toDateTimeLocalValue(stored) }, { storedExpiresAt: stored })
+    expect(result.errors).toEqual({})
+    expect(result.update.expires_at).toBe(stored)
+  })
+
+  it('still rejects a new past time when the link has a stored expiry', () => {
+    // Stored in the past, changed to another past time.
+    const past = check({ expiresAt: '2026-10-02T10:00' }, { storedExpiresAt: '2026-10-01T06:15:42+00:00' })
+    expect(past.errors.expiresAt).toMatch(/in the future/)
+    // Stored in the future, changed to a past time (NOW is 17:30 in India).
+    const future = check({ expiresAt: '2026-10-19T17:00' }, { storedExpiresAt: '2026-11-01T06:15:42+00:00' })
+    expect(future.errors.expiresAt).toMatch(/in the future/)
+  })
+
+  it('takes a new future time in place of a stored expiry that has passed', () => {
+    const result = check({ expiresAt: '2026-10-20T18:00' }, { storedExpiresAt: '2026-10-01T06:15:42+00:00' })
+    expect(result.errors).toEqual({})
+    expect(result.update.expires_at).toBe('2026-10-20T12:30:00.000Z')
+  })
+
   it('treats an empty field as no expiry', () => {
     expect(check({ expiresAt: '' }).update.expires_at).toBeNull()
   })
@@ -145,5 +168,51 @@ describe('max clicks', () => {
   it('rejects a number the INTEGER column cannot hold', () => {
     expect(check({ maxClicks: '2147483647' }).errors).toEqual({})
     expect(check({ maxClicks: '2147483648' }).errors.maxClicks).toMatch(/smaller number/)
+  })
+
+  it('writes an untouched limit back even once the link has reached it', () => {
+    const reached = { storedMaxClicks: 57, totalClicks: 60 }
+    const result = check({ maxClicks: '57' }, reached)
+    expect(result.errors).toEqual({})
+    expect(result.update.max_clicks).toBe(57)
+    // Surrounding spaces are trimmed before the comparison.
+    expect(check({ maxClicks: ' 57 ' }, reached).update.max_clicks).toBe(57)
+  })
+
+  it('still rejects a new limit at or below the count when the link has a stored limit', () => {
+    const reached = { storedMaxClicks: 57, totalClicks: 60 }
+    expect(check({ maxClicks: '58' }, reached).errors.maxClicks).toBe(
+      'This link already has 60 clicks, so the limit must be above 60.',
+    )
+    expect(check({ maxClicks: '60' }, reached).errors.maxClicks).toMatch(/must be above 60/)
+    expect(check({ maxClicks: '0' }, reached).errors.maxClicks).toMatch(/whole number of 1 or more/)
+  })
+
+  it('takes a new limit above the count, or no limit, in place of a reached one', () => {
+    const reached = { storedMaxClicks: 57, totalClicks: 60 }
+    expect(check({ maxClicks: '61' }, reached).update.max_clicks).toBe(61)
+    const cleared = check({ maxClicks: '' }, reached)
+    expect(cleared.errors).toEqual({})
+    expect(cleared.update.max_clicks).toBeNull()
+  })
+})
+
+describe('a link that has expired and reached its limit', () => {
+  it('saves a new destination and writes both stored values back', () => {
+    const storedExpiresAt = '2026-10-01T06:15:42+00:00'
+    const result = check(
+      {
+        originalUrl: 'https://example.com/new-page',
+        expiresAt: toDateTimeLocalValue(storedExpiresAt),
+        maxClicks: '57',
+      },
+      { storedExpiresAt, storedMaxClicks: 57, totalClicks: 60 },
+    )
+    expect(result.errors).toEqual({})
+    expect(result.update).toEqual({
+      original_url: 'https://example.com/new-page',
+      expires_at: storedExpiresAt,
+      max_clicks: 57,
+    })
   })
 })

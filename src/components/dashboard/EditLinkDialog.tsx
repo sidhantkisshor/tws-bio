@@ -107,6 +107,10 @@ export function EditLinkDialog({
     if (!open) return
     setFields(fieldsFromLink(link))
     setErrors({})
+    // fieldsFromLink reads only the six columns listed, so the closure that
+    // runs always has their current values. Listing `link` itself would
+    // re-seed on every refresh, which is what the keying above prevents.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     open,
     link.original_url,
@@ -164,6 +168,7 @@ export function EditLinkDialog({
       isDeepLink,
       totalClicks: link.total_clicks,
       storedExpiresAt: link.expires_at,
+      storedMaxClicks: link.max_clicks,
       now: new Date(),
     })
     const nextErrors = { ...check.errors }
@@ -228,6 +233,19 @@ export function EditLinkDialog({
             : []),
         ]
       : []
+
+  // checkLinkEdit writes an untouched stored expiry or limit back as it is, so
+  // a link that is already off for that reason stays off after the save. Say
+  // so beside the field, with the redirect's own tests, so fixing only the
+  // destination does not look like it turned the link back on.
+  const expiredUntouched =
+    link.expires_at !== null &&
+    new Date(link.expires_at).getTime() < Date.now() &&
+    fields.expiresAt === toDateTimeLocalValue(link.expires_at)
+  const limitReachedUntouched =
+    !!link.max_clicks &&
+    (link.total_clicks ?? 0) >= link.max_clicks &&
+    fields.maxClicks === String(link.max_clicks)
 
   const inputProps = (field: LinkEditField, describedBy?: string) => ({
     id: FIELD_IDS[field],
@@ -345,8 +363,16 @@ export function EditLinkDialog({
 
             <div className="grid gap-2">
               <Label htmlFor={FIELD_IDS.expiresAt}>Expiration Date (optional)</Label>
-              <Input {...inputProps('expiresAt')} type="datetime-local" />
+              <Input
+                {...inputProps('expiresAt', expiredUntouched ? 'edit-expires-at-note' : undefined)}
+                type="datetime-local"
+              />
               <FieldError field="expiresAt" message={errors.expiresAt} />
+              {expiredUntouched && (
+                <p id="edit-expires-at-note" className="text-xs text-muted-foreground">
+                  This date has passed, so the link is off. It stays off until you pick a later time or clear the date.
+                </p>
+              )}
             </div>
 
             <div className="grid gap-2">
@@ -355,13 +381,21 @@ export function EditLinkDialog({
                   check sees exactly what was typed (no "1e3" or scroll-wheel
                   changes). */}
               <Input
-                {...inputProps('maxClicks', 'edit-max-clicks-hint')}
+                {...inputProps(
+                  'maxClicks',
+                  limitReachedUntouched ? 'edit-max-clicks-note edit-max-clicks-hint' : 'edit-max-clicks-hint',
+                )}
                 type="text"
                 inputMode="numeric"
                 autoComplete="off"
                 placeholder="Unlimited"
               />
               <FieldError field="maxClicks" message={errors.maxClicks} />
+              {limitReachedUntouched && (
+                <p id="edit-max-clicks-note" className="text-xs text-muted-foreground">
+                  The link has reached this limit, so it is off. It stays off until you raise the limit or clear it.
+                </p>
+              )}
               {/* The redirect checks the count it read, and the click is
                   counted afterwards, so clicks in flight together can pass. */}
               <p id="edit-max-clicks-hint" className="text-xs text-muted-foreground">

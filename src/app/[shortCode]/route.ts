@@ -19,6 +19,7 @@ import {
   supportsIntentRedirect,
 } from '@/lib/redirectSafety'
 import { hasShortCodeShape } from '@/lib/shortCodes'
+import { attributionSource } from '@/lib/shortLinkAttribution'
 import type { Database } from '@/types/database'
 
 // This route only calls SECURITY DEFINER RPCs (get_link_by_short_code,
@@ -73,6 +74,12 @@ export async function GET(
   // Campaign fields for the click row, read with the forwarder's key-case
   // folding, so `?UTM_SOURCE=x` is stored as the source the destination gets.
   const utm = readUtm(request.nextUrl.searchParams)
+
+  // The utm_source a bare click is stamped with: the site the link was clicked
+  // on, the short domain when there is no referrer, or null to stamp nothing on
+  // a click from one of the business's own sites. Read once, so the redirect
+  // and the deep-link fallback name the same source.
+  const defaultSource = attributionSource(referer, SHORT_DOMAIN)
 
   const ip = clientIp(request.headers)
 
@@ -216,7 +223,7 @@ export async function GET(
       // The web fallback is a normal page load, so it must carry the tracking
       // params. The deep link itself is left alone: app schemes are not URLs in
       // the sense URLSearchParams expects.
-      const fallbackUrl = resolveDestination(rawFallbackUrl, request.nextUrl.searchParams, link.short_code, SHORT_DOMAIN)
+      const fallbackUrl = resolveDestination(rawFallbackUrl, request.nextUrl.searchParams, link.short_code, defaultSource)
 
       if (isAndroid(userAgent) && supportsIntentRedirect(userAgent)) {
         // Chromium (Chrome and in-app WebViews like Instagram's) blocks
@@ -320,7 +327,7 @@ window.addEventListener('pagehide', function () {
   // Regular redirect. Explicit no-store: click analytics depend on every click
   // reaching the server, so no browser or CDN may ever cache this 307.
   const redirectResponse = NextResponse.redirect(
-    resolveDestination(link.original_url, request.nextUrl.searchParams, link.short_code, SHORT_DOMAIN),
+    resolveDestination(link.original_url, request.nextUrl.searchParams, link.short_code, defaultSource),
     { headers: { 'Cache-Control': 'no-store' } },
   )
   trackClick()

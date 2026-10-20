@@ -4,12 +4,12 @@ import {
   applyLinkFilters,
   applyLinkSort,
   fillDailyClicks,
-  sparklineWindow,
   type LinkListParams,
   type SortOption,
   type StatusFilter,
   type TypeFilter,
 } from '@/lib/linkFilters'
+import { sparklineWindow } from '@/lib/analytics'
 import { ExportLinksButton } from '@/components/dashboard/ExportLinksButton'
 import { LinksToolbar } from '@/components/dashboard/LinksToolbar'
 import { LinksTable } from '@/components/dashboard/LinksTable'
@@ -118,7 +118,8 @@ export default async function LinksPage({
 
   // Per-link 14-day click sparkline for the rows on this page: one
   // get_clicks_over_time call per link (at most PAGE_SIZE, all in parallel),
-  // each returning at most 14 daily totals. The raw clicks select this
+  // each returning at most 14 daily totals, on the same IST days as every
+  // other chart (sparklineWindow in lib/analytics). The raw clicks select this
   // replaces hit the PostgREST row cap on a busy page and then blanked every
   // sparkline. The RPC is SECURITY INVOKER, so clicks RLS still limits it to
   // the owner's links. Skipped on error, since the table isn't rendered then.

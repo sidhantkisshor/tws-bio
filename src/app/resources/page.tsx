@@ -5,7 +5,7 @@ import { dmSerif } from '@/app/fonts'
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
-  title: 'Resources — tws.bio',
+  title: 'Resources - tws.bio',
   description: 'Trading tools, platforms, and resources curated by @tradingwithsidhant',
 }
 

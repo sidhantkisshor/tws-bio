@@ -10,11 +10,11 @@ import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
   title: 'tws.bio - URL Shortener',
-  description: 'Create short links with analytics and mobile deep linking. Free, fast, and secure — sign in to get started.',
+  description: 'Create short links with analytics and mobile deep linking. Free, fast, and secure. Sign in to get started.',
   openGraph: {
-    title: 'tws.bio — Short links, big impact',
+    title: 'tws.bio: Short links, big impact',
     description:
-      'Create short links with analytics and mobile deep linking — by Trading with Sidhant.',
+      'Create short links with analytics and mobile deep linking, by Trading with Sidhant.',
     url: '/',
     siteName: 'tws.bio',
     type: 'website',
@@ -42,7 +42,7 @@ export default function HomePage() {
             </span>
           </h1>
           <p className="relative mx-auto max-w-2xl text-muted-foreground text-xl mt-6">
-            Create short links with analytics and mobile deep linking. Free, fast, and secure — sign in to get started.
+            Create short links with analytics and mobile deep linking. Free, fast, and secure. Sign in to get started.
           </p>
 
           {/* Server-rendered CTA: in first-byte HTML, no client JS required.

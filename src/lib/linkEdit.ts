@@ -5,6 +5,11 @@ import { isValidUrl, normalizeUrl } from './utils'
 // The checks behind the Edit Link dialog. Each one matches what the redirect
 // does with the value, so the dialog never saves something the redirect would
 // quietly drop.
+//
+// The expiry and click-limit checks are for a value the owner enters. One left
+// as stored is written back as it is, even when it has already turned the link
+// off: saving it changes nothing the redirect does, and refusing it would
+// block every other edit, such as fixing the destination.
 
 /** `links.max_clicks` is a Postgres INTEGER. */
 const MAX_INTEGER = 2_147_483_647
@@ -45,8 +50,10 @@ export interface LinkEditContext {
   isDeepLink: boolean
   /** The link's click count when the dialog opened. Null counts as 0. */
   totalClicks: number | null
-  /** The stored expiry, so an untouched one is written back exactly. */
+  /** The stored expiry, so an untouched one is written back exactly, even once passed. */
   storedExpiresAt: string | null
+  /** The stored limit, so an untouched one is written back as it is, even once reached. */
+  storedMaxClicks: number | null
   now: Date
 }
 
@@ -105,31 +112,43 @@ export function checkLinkEdit(input: LinkEditFields, context: LinkEditContext): 
   let expiresAt: string | null = null
   if (fields.expiresAt) {
     const stored = context.storedExpiresAt
-    const untouched = stored !== null && fields.expiresAt === toDateTimeLocalValue(stored)
-    const iso = untouched ? stored : fromDateTimeLocalValue(fields.expiresAt)
-    if (!iso) {
-      errors.expiresAt = 'Enter a full date and time, or clear it.'
-    } else if (new Date(iso).getTime() <= context.now.getTime()) {
-      // A past expiry turns the link off the moment it is saved.
-      errors.expiresAt = 'Pick a time in the future, or clear the date.'
+    if (stored !== null && fields.expiresAt === toDateTimeLocalValue(stored)) {
+      // Untouched: the stored instant, seconds included, even if it has passed.
+      expiresAt = stored
     } else {
-      expiresAt = iso
+      const iso = fromDateTimeLocalValue(fields.expiresAt)
+      if (!iso) {
+        errors.expiresAt = 'Enter a full date and time, or clear it.'
+      } else if (new Date(iso).getTime() <= context.now.getTime()) {
+        // A new past expiry would turn the link off the moment it is saved.
+        errors.expiresAt = 'Pick a time in the future, or clear the date.'
+      } else {
+        expiresAt = iso
+      }
     }
   }
 
   let maxClicks: number | null = null
   if (fields.maxClicks) {
-    const total = context.totalClicks ?? 0
-    const value = /^\d+$/.test(fields.maxClicks) ? Number(fields.maxClicks) : Number.NaN
-    if (Number.isNaN(value) || value < 1) {
-      errors.maxClicks = 'Enter a whole number of 1 or more, or leave it empty.'
-    } else if (value > MAX_INTEGER) {
-      errors.maxClicks = 'Enter a smaller number.'
-    } else if (value <= total) {
-      // The redirect turns a link off once total_clicks reaches the limit.
-      errors.maxClicks = `This link already has ${clickCount(total)}, so the limit must be above ${total.toLocaleString('en-US')}.`
+    const stored = context.storedMaxClicks
+    if (stored != null && fields.maxClicks === String(stored)) {
+      // Untouched (the field still reads as the dialog filled it in): the
+      // stored limit, even if the link has already reached it.
+      maxClicks = stored
     } else {
-      maxClicks = value
+      const total = context.totalClicks ?? 0
+      const value = /^\d+$/.test(fields.maxClicks) ? Number(fields.maxClicks) : Number.NaN
+      if (Number.isNaN(value) || value < 1) {
+        errors.maxClicks = 'Enter a whole number of 1 or more, or leave it empty.'
+      } else if (value > MAX_INTEGER) {
+        errors.maxClicks = 'Enter a smaller number.'
+      } else if (value <= total) {
+        // The redirect turns a link off once total_clicks reaches the limit, so
+        // a new limit at or below the count would turn it off on save.
+        errors.maxClicks = `This link already has ${clickCount(total)}, so the limit must be above ${total.toLocaleString('en-US')}.`
+      } else {
+        maxClicks = value
+      }
     }
   }
 

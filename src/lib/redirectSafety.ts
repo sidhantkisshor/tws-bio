@@ -9,7 +9,7 @@ import { BLOCKED_HOSTNAMES } from './utils'
 
 // A bare Android WebView only understands intent: URIs if its host app
 // intercepts them; otherwise the redirect dead-ends on ERR_UNKNOWN_URL_SCHEME.
-// Full browsers (no "; wv)" marker — Chrome, Samsung Internet, Firefox) all
+// Full browsers (no "; wv)" marker: Chrome, Samsung Internet, Firefox) all
 // parse intent:, as do Meta's in-app browsers. Everyone else keeps the
 // graceful interstitial.
 export function supportsIntentRedirect(userAgent: string): boolean {
@@ -91,9 +91,13 @@ export function htmlEscape(value: string): string {
  * Two steps, in this order:
  *  1. Carry through the attribution that arrived with the click, so a paid
  *     click keeps its `gclid` and its campaign.
- *  2. Only if the click brought none, stamp the link's own campaign, so a bare
- *     share still lands in GA4 as a named link instead of an anonymous
- *     `tws.bio / referral`.
+ *  2. Only if neither the destination nor the click declares a campaign, stamp
+ *     the link's own: `source` as `utm_source`, `short_link` as `utm_medium`
+ *     and the short code as `utm_campaign`, so a bare share lands in GA4 as a
+ *     named link. `source` comes from `attributionSource`: the site the link
+ *     was clicked on, or the short domain when there is no referrer. Null
+ *     skips this step. A click from one of the business's own sites is then
+ *     left to GA4's own cross-domain and referral handling.
  *
  * Both steps append query parameters only, so a destination that passed
  * `isSafeUrl` before this call still passes it. Validation therefore stays
@@ -103,9 +107,9 @@ export function resolveDestination(
   destination: string,
   incoming: URLSearchParams,
   shortCode: string,
-  shortDomain: string,
+  source: string | null,
 ): string {
   const forwarded = withForwardedParams(destination, incoming)
-  if (!isAutoTagEnabled()) return forwarded
-  return withShortLinkAttribution(forwarded, incoming, shortCode, shortDomain)
+  if (source === null || !isAutoTagEnabled()) return forwarded
+  return withShortLinkAttribution(forwarded, incoming, shortCode, source)
 }

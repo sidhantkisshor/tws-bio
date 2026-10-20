@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useRef } from 'react'
+import Link from 'next/link'
 import { cn, generateShortCode, isValidUrl, getShortUrl, normalizeUrl } from '@/lib/utils'
 import { isSafeUrl } from '@/lib/redirectSafety'
 import { isReservedShortCode } from '@/lib/shortCodes'
@@ -399,9 +400,9 @@ export function CreateLinkForm({ initialUser = null, onCreated }: CreateLinkForm
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <a href="/login" className={cn(buttonVariants(), 'h-10 px-6')}>
+            <Link href="/login" className={cn(buttonVariants(), 'h-10 px-6')}>
               Sign in
-            </a>
+            </Link>
           </CardContent>
         </Card>
       </div>

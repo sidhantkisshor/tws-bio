@@ -10,19 +10,19 @@ const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"),
   title: "tws.bio - URL Shortener",
-  description: "Shorten your URLs with tws.bio — by Trading with Sidhant",
+  description: "Shorten your URLs with tws.bio, by Trading with Sidhant",
   openGraph: {
-    title: "tws.bio — Short links, big impact",
+    title: "tws.bio: Short links, big impact",
     description:
-      "Create short links with analytics and mobile deep linking — by Trading with Sidhant.",
+      "Create short links with analytics and mobile deep linking, by Trading with Sidhant.",
     siteName: "tws.bio",
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
-    title: "tws.bio — Short links, big impact",
+    title: "tws.bio: Short links, big impact",
     description:
-      "Create short links with analytics and mobile deep linking — by Trading with Sidhant.",
+      "Create short links with analytics and mobile deep linking, by Trading with Sidhant.",
   },
 };
 
