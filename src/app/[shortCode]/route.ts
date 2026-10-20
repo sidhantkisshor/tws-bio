@@ -58,9 +58,10 @@ export async function GET(
   const { shortCode } = await params
   const homeUrl = process.env.NEXT_PUBLIC_APP_URL || request.nextUrl.origin
 
-  // Every stored code has this shape, so any other path (/favicon.ico,
-  // /robots.txt, scanner probes) can never be a link and is answered without
-  // a database round trip.
+  // Every code the app has generated or accepted has this shape (the create
+  // RPCs enforce it since migration 007), so any other path (/favicon.ico,
+  // /robots.txt, scanner probes) is not a link the app made and is answered
+  // without a database round trip.
   if (!hasShortCodeShape(shortCode)) return notFoundResponse(homeUrl)
 
   const userAgent = request.headers.get('user-agent') || ''

@@ -153,6 +153,12 @@ describe('pointsAtShortCode', () => {
     expect(pointsAtShortCode('https://tws.bio/', 'course', 'tws.bio')).toBe(false)
   })
 
+  it('is false for a deeper path, which another route serves', () => {
+    expect(pointsAtShortCode('https://tws.bio/r/some-slug', 'r', 'tws.bio')).toBe(false)
+    expect(pointsAtShortCode('https://tws.bio/auth/callback', 'auth', 'tws.bio')).toBe(false)
+    expect(pointsAtShortCode('https://tws.bio/course/x', 'course', 'tws.bio')).toBe(false)
+  })
+
   it('ignores a www prefix and host case on either side', () => {
     expect(pointsAtShortCode('https://www.tws.bio/course', 'course', 'tws.bio')).toBe(true)
     expect(pointsAtShortCode('https://tws.bio/course', 'course', 'www.tws.bio')).toBe(true)

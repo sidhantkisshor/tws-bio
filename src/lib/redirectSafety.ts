@@ -64,8 +64,10 @@ export function pointsAtShortCode(url: string, shortCode: string, shortDomain: s
     const parsed = new URL(url)
     const host = parsed.hostname.toLowerCase().replace(/^www\./, '')
     if (host !== shortDomain.toLowerCase().replace(/^www\./, '')) return false
-    const first = parsed.pathname.split('/')[1] ?? ''
-    return decodeURIComponent(first) === shortCode
+    // Only the exact path /<code> (a trailing slash redirects to it) comes back
+    // here: [shortCode] serves a single segment, so a deeper path such as
+    // /r/<slug> belongs to another route and is not a loop.
+    return decodeURIComponent(parsed.pathname).replace(/\/$/, '') === `/${shortCode}`
   } catch {
     return false
   }
