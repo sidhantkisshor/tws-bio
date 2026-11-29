@@ -18,7 +18,7 @@ import {
   resolveDestination,
   supportsIntentRedirect,
 } from '@/lib/redirectSafety'
-import { hasShortCodeShape } from '@/lib/shortCodes'
+import { codeWithoutTrailingPunctuation, hasShortCodeShape } from '@/lib/shortCodes'
 import { attributionSource } from '@/lib/shortLinkAttribution'
 import type { Database } from '@/types/database'
 
@@ -62,7 +62,16 @@ export async function GET(
   // RPCs enforce it since migration 007), so any other path (/favicon.ico,
   // /robots.txt, scanner probes) is not a link the app made and is answered
   // without a database round trip.
-  if (!hasShortCodeShape(shortCode)) return notFoundResponse(homeUrl)
+  if (!hasShortCodeShape(shortCode)) {
+    // "tws.bio/dhan*" from a description footnote: send the visitor on to
+    // /dhan, query string kept, and let that request do the lookup and count
+    // the click once.
+    const cleaned = codeWithoutTrailingPunctuation(shortCode)
+    if (!cleaned) return notFoundResponse(homeUrl)
+    const target = new URL(`/${cleaned}`, request.nextUrl.origin)
+    target.search = request.nextUrl.search
+    return NextResponse.redirect(target, 308)
+  }
 
   const userAgent = request.headers.get('user-agent') || ''
   const referer = request.headers.get('referer') || null
