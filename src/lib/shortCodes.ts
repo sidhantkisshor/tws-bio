@@ -43,3 +43,27 @@ export const SHORT_CODE_PATTERN = /^[A-Za-z0-9-]{1,50}$/
 export function hasShortCodeShape(code: string): boolean {
   return SHORT_CODE_PATTERN.test(code)
 }
+
+// Punctuation that video descriptions and captions glue onto the end of a link:
+// a footnote star ("tws.bio/dhan*"), a full stop, a comma, a closing bracket or
+// quote. YouTube keeps the star in the URL it opens (seen 2026-11-29: two
+// descriptions open tws.bio/dhan%2A), so without this the visitor gets a 404.
+const TRAILING_PUNCTUATION = /[*.,;:!?)\]}'"]+$/
+
+/**
+ * The code a mangled path segment was meant to be, or null when there is none.
+ * Only trailing punctuation is removed, and only when what is left has the
+ * stored shape, so `favicon.ico`, `wp-login.php` and `.env` stay unmatched. The
+ * lookup still decides whether the cleaned code is a real link.
+ */
+export function codeWithoutTrailingPunctuation(segment: string): string | null {
+  let decoded = segment
+  try {
+    decoded = decodeURIComponent(segment)
+  } catch {
+    return null
+  }
+  const cleaned = decoded.replace(TRAILING_PUNCTUATION, '')
+  if (cleaned === decoded || !hasShortCodeShape(cleaned)) return null
+  return cleaned
+}

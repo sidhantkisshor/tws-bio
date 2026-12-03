@@ -172,6 +172,30 @@ describe('GET /[shortCode], requests that go nowhere', () => {
   )
 
   it.each([
+    { path: 'dhan*', to: 'https://tws.bio/dhan' },
+    { path: 'dhan%2A', to: 'https://tws.bio/dhan' },
+    { path: 'tools.', to: 'https://tws.bio/tools' },
+    { path: 'cs),', to: 'https://tws.bio/cs' },
+    { path: 'smm1*?utm_source=yt', to: 'https://tws.bio/smm1?utm_source=yt' },
+  ])('sends $path, a code with punctuation glued on, to $to with no lookup and no click', async ({ path, to }) => {
+    const [code, query] = path.split('?')
+    const request = new NextRequest(`https://tws.bio/${code}${query ? `?${query}` : ''}`, {
+      headers: { 'user-agent': CHROME_DESKTOP },
+    })
+    const res = await GET(request, { params: Promise.resolve({ shortCode: code }) })
+    expect(res.status).toBe(308)
+    expect(res.headers.get('location')).toBe(to)
+    expect(rpc).not.toHaveBeenCalled()
+    expect(after).not.toHaveBeenCalled()
+  })
+
+  it.each(['.env', '*', 'a b*', '%E0%A4*'])('still answers %s with a 404 and no lookup', async (path) => {
+    const res = await visit(path)
+    expect(res.status).toBe(404)
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it.each([
     { label: 'null', data: null },
     { label: 'an empty list', data: [] },
   ])('answers a code the lookup returns $label for with the branded 404, and schedules no click', async ({ data }) => {
