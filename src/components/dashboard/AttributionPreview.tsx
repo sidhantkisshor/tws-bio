@@ -13,7 +13,7 @@ const PLATFORMS: { label: string; referrer: string }[] = [
   { label: 'Your sites', referrer: 'https://tradingwithsidhant.com/' },
 ]
 
-const YOUR_SITES = 'tradingwithsidhant.com, twsgurukulx.com, hitpoint.app'
+const YOUR_SITES = 'tradingwithsidhant.com, twsgurukulx.com, hitpoint.live'
 
 /**
  * A stand-in code for a link whose code is not chosen yet (a random code is
