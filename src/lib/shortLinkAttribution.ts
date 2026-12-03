@@ -51,6 +51,7 @@ const SHORT_LINK_MEDIUM = 'short_link'
 export const BUSINESS_DOMAINS: readonly string[] = [
   'tradingwithsidhant.com',
   'twsgurukulx.com',
+  'hitpoint.live',
   'hitpoint.app',
 ]
 

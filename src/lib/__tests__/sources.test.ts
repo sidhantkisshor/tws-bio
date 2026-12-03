@@ -32,6 +32,7 @@ describe('platformForReferrer', () => {
     ['outlook.live.com', 'email', 'Email'],
     ['twsgurukulx.com', 'own', 'Your sites'],
     ['edge.tradingwithsidhant.com', 'own', 'Your sites'],
+    ['hitpoint.live', 'own', 'Your sites'],
     ['hitpoint.app', 'own', 'Your sites'],
     ['tws.bio', 'tws', 'tws.bio'],
     ['app.tws.bio', 'tws', 'tws.bio'],

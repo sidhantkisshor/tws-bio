@@ -5,6 +5,8 @@ describe('destinationKind', () => {
   it.each([
     ['https://twsgurukulx.com/ai-trading-masterclass', 'Course'],
     ['https://www.twsgurukulx.com/r/10k-to-10l', 'Course'],
+    ['https://hitpoint.live/course', 'App'],
+    ['https://www.hitpoint.live/', 'App'],
     ['https://hitpoint.app/course', 'App'],
     ['https://www.youtube.com/watch?v=abc', 'Video'],
     ['https://m.youtube.com/@tradingwithsidhant', 'Video'],

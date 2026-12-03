@@ -30,7 +30,7 @@ export const DESTINATION_KINDS: readonly DestinationKind[] = [
 // `notyoutube.com` is not YouTube). First match wins.
 const RULES: readonly { kind: DestinationKind; hosts: readonly string[] }[] = [
   { kind: 'Course', hosts: ['twsgurukulx.com'] },
-  { kind: 'App', hosts: ['hitpoint.app'] },
+  { kind: 'App', hosts: ['hitpoint.live', 'hitpoint.app'] },
   { kind: 'Website', hosts: ['tradingwithsidhant.com'] },
   { kind: 'Video', hosts: ['youtube.com', 'youtu.be', 'youtube-nocookie.com'] },
   {

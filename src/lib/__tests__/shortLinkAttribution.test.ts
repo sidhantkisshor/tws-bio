@@ -59,6 +59,8 @@ describe('attributionSource', () => {
       'https://TradingWithSidhant.com./',
       'https://twsgurukulx.com/course',
       'https://www.twsgurukulx.com/',
+      'https://hitpoint.live/',
+      'http://www.hitpoint.live/',
       'https://hitpoint.app/',
       'http://www.hitpoint.app/',
     ]) {
