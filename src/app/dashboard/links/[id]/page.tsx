@@ -143,7 +143,7 @@ export default async function LinkDetailPage({
 
   const { range: rangeParam } = await searchParams
   const timeRange = parseTimeRange(rangeParam)
-  const { since, priorSince, days } = rangeWindow(timeRange)
+  const { since, priorSince, chartPriorSince, days } = rangeWindow(timeRange)
   // One boundary for every query below, so the current and prior windows meet
   // exactly.
   const sinceIso = since?.toISOString() ?? null
@@ -175,7 +175,7 @@ export default async function LinkDetailPage({
     supabase.from('campaigns').select('id, name').eq('user_id', user.id),
     // The current and prior windows in one series: split below into the bars
     // and the dotted prior line.
-    getClicksOverTimeResult({ ...filter, since: priorSince?.toISOString() ?? sinceIso }),
+    getClicksOverTimeResult({ ...filter, since: chartPriorSince?.toISOString() ?? sinceIso }),
     getTotalClicksResult(filter),
     // The current and prior windows in one count. The prior total is this
     // minus the current one (priorWindowTotal). 'all' has no prior window.
@@ -210,8 +210,8 @@ export default async function LinkDetailPage({
   // Series: bars for the window, a dotted line for the one before it.
   let current: DailyClicks[]
   let prior: DailyClicks[] | null = null
-  if (priorSince && days !== null) {
-    const both = zeroFillDays(seriesResult.data, priorSince, days * 2)
+  if (chartPriorSince && days !== null) {
+    const both = zeroFillDays(seriesResult.data, chartPriorSince, days * 2)
     prior = both.slice(0, days)
     current = both.slice(days)
   } else {

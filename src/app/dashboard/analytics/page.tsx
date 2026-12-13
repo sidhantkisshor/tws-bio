@@ -54,7 +54,7 @@ function AnalyticsHeader({ timeRange, days }: { timeRange: TimeRange; days: numb
       title="Analytics"
       description={
         days !== null
-          ? `Every link, last ${days} days in India time. Changes compare with the ${days} days before.`
+          ? `Every link, last ${days} days in India time. Changes compare with the same length of time before.`
           : 'Every link, all time, in India time.'
       }
       actions={<TimeRangePicker current={timeRange} basePath="/dashboard/analytics" />}
@@ -117,7 +117,7 @@ export default async function AnalyticsPage({
   const { range: rangeParam } = await searchParams
   // Old bookmarks with ?range=30 still parse; the picker writes ?range=30d.
   const timeRange = parseTimeRange(rangeParam)
-  const { since: windowStart, priorSince, days } = rangeWindow(timeRange)
+  const { since: windowStart, priorSince, chartPriorSince, days } = rangeWindow(timeRange)
   // One exact window boundary shared by every aggregation below (the
   // embedded per-link counts, the RPC helpers and the prior-period count),
   // so no two queries disagree about where the range starts.
@@ -220,7 +220,7 @@ export default async function AnalyticsPage({
   ] = await Promise.all([
     // The current and prior windows in one series: split below into the bars
     // and the dotted prior line.
-    getClicksOverTimeResult({ ...filter, since: priorSince?.toISOString() ?? since }),
+    getClicksOverTimeResult({ ...filter, since: chartPriorSince?.toISOString() ?? since }),
     getTotalClicksResult(filter),
     // Current + prior span; subtracting the current total (priorWindowTotal)
     // gives the prior window. 'all' has no prior window.
@@ -246,8 +246,8 @@ export default async function AnalyticsPage({
 
   let current: DailyClicks[]
   let prior: DailyClicks[] | null = null
-  if (priorSince && days !== null) {
-    const both = zeroFillDays(seriesResult.data, priorSince, days * 2)
+  if (chartPriorSince && days !== null) {
+    const both = zeroFillDays(seriesResult.data, chartPriorSince, days * 2)
     prior = both.slice(0, days)
     current = both.slice(days)
   } else {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { isValidUrl, generateShortCode, getShortUrl, BLOCKED_HOSTNAMES, formatDate, formatCount, plural } from '@/lib/utils'
+import { isValidUrl, pointsAtOwnHost, generateShortCode, getShortUrl, BLOCKED_HOSTNAMES, formatDate, formatCount, plural } from '@/lib/utils'
 
 describe('isValidUrl - SSRF / abuse blocklist', () => {
   const blocked = [
@@ -24,6 +24,22 @@ describe('isValidUrl - SSRF / abuse blocklist', () => {
     'http://10.0.0.5',
     'http://192.168.1.1',
     'http://172.16.0.1',
+    // Carrier-grade NAT, benchmarking, multicast, reserved and broadcast
+    'http://100.64.0.1',
+    'http://100.127.255.254',
+    'http://198.18.0.1',
+    'http://198.19.255.255',
+    'http://224.0.0.1',
+    'http://239.255.255.250',
+    'http://240.0.0.1',
+    'http://255.255.255.255',
+    'http://[ff02::1]',
+    'http://[ff00::1]',
+    // 6to4 embeds an IPv4 address in the next 32 bits
+    'http://[2002:7f00:1::1]',
+    'http://[2002:0a00:0001::]',
+    'http://[2002:c0a8:0101::1]',
+    'http://[2002:a9fe:a9fe::1]',
     'javascript:alert(1)',
     'data:text/html,x',
   ]
@@ -133,5 +149,54 @@ describe('formatCount', () => {
 
   it('is also exported as plural', () => {
     expect(plural(1, 'link')).toBe('1 link')
+  })
+})
+
+describe('isValidUrl - own host in its odd spellings', () => {
+  const refused = [
+    'https://tws.bio/abc',
+    'https://tws.bio//abc',
+    'https://tws.bio///abc',
+    'https://tws.bio/\\abc',
+    'https://tws.bio/\\/abc',
+    'https://tws.bio./abc',
+    'https://tws.bio../abc',
+    'https://TWS.BIO//abc',
+    'https://www.tws.bio//abc',
+  ]
+  it.each(refused)('refuses %s', (url) => {
+    expect(isValidUrl(url)).toBe(false)
+  })
+
+  it.each(['https://tws.bio', 'https://tws.bio/', 'https://tws.bio//', 'https://tws.bio/r/some-slug', 'https://tws.bio//r/some-slug'])(
+    'still accepts the app page %s',
+    (url) => {
+      expect(isValidUrl(url)).toBe(true)
+    },
+  )
+})
+
+describe('pointsAtOwnHost', () => {
+  it.each([
+    'https://tws.bio/abc',
+    'http://tws.bio/',
+    'https://tws.bio',
+    'https://www.tws.bio/r/x',
+    'https://TWS.BIO./abc',
+    'https://tws.bio//abc',
+  ])('is true for %s', (url) => {
+    expect(pointsAtOwnHost(url)).toBe(true)
+  })
+
+  it.each([
+    'https://example.com/abc',
+    'https://go.tws.bio/abc',
+    'https://tws.bio.example.com/abc',
+    'youtube://www.youtube.com/watch?v=x',
+    'tws.bio/abc',
+    'not a url',
+    '',
+  ])('is false for %s', (url) => {
+    expect(pointsAtOwnHost(url)).toBe(false)
   })
 })

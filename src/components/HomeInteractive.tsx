@@ -27,8 +27,7 @@ export function HomeInteractive({ children }: HomeInteractiveProps) {
   const { user, loading: authLoading } = useAuth()
   // Single links fetch for the page, gated on auth resolution; the form
   // prepends newly created links so the list updates without a refetch.
-  // Signed out, it still lists links this browser made anonymously before
-  // migration 019 (get_links_by_ids), and fetches nothing when there are none.
+  // Signed out, it fetches nothing.
   const {
     links,
     loading: linksLoading,
@@ -69,10 +68,7 @@ export function HomeInteractive({ children }: HomeInteractiveProps) {
             {list}
           </div>
         ) : (
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-12">
-            {children}
-            {list}
-          </div>
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-12">{children}</div>
         )}
       </div>
       {/* CreateLinkForm and the Google button toast. Kept outside the grid:

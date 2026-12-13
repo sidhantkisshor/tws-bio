@@ -48,7 +48,26 @@ export function hasShortCodeShape(code: string): boolean {
 // a footnote star ("tws.bio/dhan*"), a full stop, a comma, a closing bracket or
 // quote. YouTube keeps the star in the URL it opens (seen 2026-11-29: two
 // descriptions open tws.bio/dhan%2A), so without this the visitor gets a 404.
-const TRAILING_PUNCTUATION = /[*.,;:!?)\]}'"]+$/
+// Phone keyboards and document editors curl quotes and fold "..." into one
+// ellipsis character, so those come too: right single quote (U+2019), right
+// double quote (U+201D), ellipsis (U+2026), right guillemet (U+00BB) and ">".
+const TRAILING_PUNCTUATION = /[*.,;:!?)\]}'">\u2019\u201D\u2026\u00BB]+$/
+
+/**
+ * `segment` with trailing punctuation removed, or null when it has none or is
+ * not valid percent-encoding. The result is not checked against any shape:
+ * each route checks it against its own (a short code, a Resource Drop slug).
+ */
+export function stripTrailingPunctuation(segment: string): string | null {
+  let decoded: string
+  try {
+    decoded = decodeURIComponent(segment)
+  } catch {
+    return null
+  }
+  const cleaned = decoded.replace(TRAILING_PUNCTUATION, '')
+  return cleaned === decoded ? null : cleaned
+}
 
 /**
  * The code a mangled path segment was meant to be, or null when there is none.
@@ -57,13 +76,7 @@ const TRAILING_PUNCTUATION = /[*.,;:!?)\]}'"]+$/
  * lookup still decides whether the cleaned code is a real link.
  */
 export function codeWithoutTrailingPunctuation(segment: string): string | null {
-  let decoded = segment
-  try {
-    decoded = decodeURIComponent(segment)
-  } catch {
-    return null
-  }
-  const cleaned = decoded.replace(TRAILING_PUNCTUATION, '')
-  if (cleaned === decoded || !hasShortCodeShape(cleaned)) return null
+  const cleaned = stripTrailingPunctuation(segment)
+  if (cleaned === null || !hasShortCodeShape(cleaned)) return null
   return cleaned
 }

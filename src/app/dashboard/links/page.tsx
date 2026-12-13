@@ -7,6 +7,7 @@ import {
   chipCounts,
   chipLinkIds,
   fillDailyClicks,
+  firstParam,
   kindSlug,
   matchesListFilters,
   matchesSearch,
@@ -78,21 +79,31 @@ function buildPageHref(state: ListState, page: number, drop: { q?: boolean } = {
   return `/dashboard/links${qs ? `?${qs}` : ''}`
 }
 
+// Next gives a repeated key (?q=a&q=b) as an array, so every value may be one.
 type SearchParams = {
-  page?: string
-  q?: string
-  type?: string
-  status?: string
-  sort?: string
-  show?: string
-  kind?: string
+  page?: string | string[]
+  q?: string | string[]
+  type?: string | string[]
+  status?: string | string[]
+  sort?: string | string[]
+  show?: string | string[]
+  kind?: string | string[]
 }
 
 export default async function LinksPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const supabase = await createClient()
   const user = await getAuthenticatedUser()
 
-  const params = await searchParams
+  const raw = await searchParams
+  const params = {
+    page: firstParam(raw.page),
+    q: firstParam(raw.q),
+    type: firstParam(raw.type),
+    status: firstParam(raw.status),
+    sort: firstParam(raw.sort),
+    show: firstParam(raw.show),
+    kind: firstParam(raw.kind),
+  }
   const requestedPage = Math.max(1, parseInt(params.page || '1', 10) || 1)
   // Cap length defensively: this feeds straight into an ilike pattern in
   // applyLinkFilters.

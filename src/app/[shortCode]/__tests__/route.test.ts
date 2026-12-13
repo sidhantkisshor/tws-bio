@@ -177,6 +177,18 @@ describe('GET /[shortCode], requests that go nowhere', () => {
     { path: 'tools.', to: 'https://tws.bio/tools' },
     { path: 'cs),', to: 'https://tws.bio/cs' },
     { path: 'smm1*?utm_source=yt', to: 'https://tws.bio/smm1?utm_source=yt' },
+    // Curled quotes, the ellipsis and the closing guillemet, as the browser
+    // reports them (decoded) and as a link carries them (percent-encoded).
+    { path: 'dhan\u201D', to: 'https://tws.bio/dhan' },
+    { path: 'dhan%E2%80%9D', to: 'https://tws.bio/dhan' },
+    { path: 'dhan\u2019', to: 'https://tws.bio/dhan' },
+    { path: 'dhan%E2%80%99', to: 'https://tws.bio/dhan' },
+    { path: 'dhan\u2026', to: 'https://tws.bio/dhan' },
+    { path: 'dhan%E2%80%A6', to: 'https://tws.bio/dhan' },
+    { path: 'dhan\u00BB', to: 'https://tws.bio/dhan' },
+    { path: 'dhan%C2%BB', to: 'https://tws.bio/dhan' },
+    { path: 'dhan>', to: 'https://tws.bio/dhan' },
+    { path: 'dhan%3E', to: 'https://tws.bio/dhan' },
   ])('sends $path, a code with punctuation glued on, to $to with no lookup and no click', async ({ path, to }) => {
     const [code, query] = path.split('?')
     const request = new NextRequest(`https://tws.bio/${code}${query ? `?${query}` : ''}`, {
@@ -347,6 +359,31 @@ describe('GET /[shortCode], a deep link', () => {
       ? decodeURIComponent(/S\.browser_fallback_url=([^;]+)/.exec(location)?.[1] ?? '')
       : location
     expect(landing.slice(0, VIDEO_URL.length)).toBe(VIDEO_URL)
+    await expectOneClick()
+  })
+
+  it('refuses an app link that is this same short link on iPhone, with the self-loop 410 and no click', async () => {
+    serve(makeLink({ ...makeDeepLink(), ios_deep_link: `https://tws.bio/${CODE}` }))
+    const res = await visit(CODE, { userAgent: IPHONE_SAFARI })
+    expect(res.status).toBe(410)
+    expect(res.headers.get('location')).toBeNull()
+    expect(await res.text()).toContain('410: LINK POINTS TO ITSELF')
+    await expectNoClick()
+  })
+
+  it('refuses an app link that is this same short link on Android Chrome, with the self-loop 410 and no click', async () => {
+    serve(makeLink({ ...makeDeepLink(), android_deep_link: `https://tws.bio//${CODE}` }))
+    const res = await visit(CODE, { userAgent: ANDROID_CHROME })
+    expect(res.status).toBe(410)
+    expect(res.headers.get('location')).toBeNull()
+    expect(await res.text()).toContain('410: LINK POINTS TO ITSELF')
+    await expectNoClick()
+  })
+
+  it('still serves the other platform when only its own app link is the loop', async () => {
+    serve(makeLink({ ...makeDeepLink(), android_deep_link: `https://tws.bio/${CODE}` }))
+    const res = await visit(CODE, { userAgent: IPHONE_SAFARI })
+    expect(res.status).toBe(200)
     await expectOneClick()
   })
 })

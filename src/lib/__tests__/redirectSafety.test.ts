@@ -176,6 +176,23 @@ describe('pointsAtShortCode', () => {
     expect(pointsAtShortCode('https://tws.bio/%63%6F%75%72%73%65', 'course', 'tws.bio')).toBe(true)
   })
 
+  it('sees through the slash, backslash and host spellings Next.js folds into /code', () => {
+    for (const url of [
+      'https://tws.bio//abc',
+      'https://tws.bio///abc/',
+      'https://tws.bio/\\abc',
+      'https://tws.bio/\\/abc',
+      'https://tws.bio./abc',
+      'https://TWS.BIO//abc',
+      'https://www.tws.bio.//abc',
+    ]) {
+      expect(pointsAtShortCode(url, 'abc', 'tws.bio'), url).toBe(true)
+    }
+    expect(pointsAtShortCode('https://tws.bio//other', 'abc', 'tws.bio')).toBe(false)
+    expect(pointsAtShortCode('https://tws.bio//r/abc', 'abc', 'tws.bio')).toBe(false)
+    expect(pointsAtShortCode('https://tws.bio.example.com//abc', 'abc', 'tws.bio')).toBe(false)
+  })
+
   it('is false, without throwing, for a malformed escape or an unparseable URL', () => {
     expect(pointsAtShortCode('https://tws.bio/%E0%A4%A', 'course', 'tws.bio')).toBe(false)
     expect(pointsAtShortCode('not a url', 'course', 'tws.bio')).toBe(false)

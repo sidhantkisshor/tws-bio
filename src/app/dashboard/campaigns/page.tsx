@@ -182,7 +182,7 @@ export default async function CampaignsPage({
         <div className="rule-open pt-4">
           <p className="mb-1 text-[13px] text-text-3">
             {days !== null
-              ? `Clicks in the last ${days} days. Change is against the ${days} days before.`
+              ? `Clicks in the last ${days} days. Change is against the same length of time before.`
               : 'Clicks since each link was made.'}
           </p>
           {days !== null && !windows && (

@@ -1,7 +1,13 @@
 import { readdirSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { hasShortCodeShape, isReservedShortCode, RESERVED_SHORT_CODES } from '@/lib/shortCodes'
+import {
+  RESERVED_SHORT_CODES,
+  codeWithoutTrailingPunctuation,
+  hasShortCodeShape,
+  isReservedShortCode,
+  stripTrailingPunctuation,
+} from '@/lib/shortCodes'
 
 const APP_DIR = path.resolve(__dirname, '../../app')
 
@@ -67,5 +73,42 @@ describe('hasShortCodeShape', () => {
     for (const path of ['favicon.ico', 'robots.txt', 'wp-login.php', '.env', 'a_b', 'a b', '', 'a'.repeat(51)]) {
       expect(hasShortCodeShape(path)).toBe(false)
     }
+  })
+})
+
+describe('codeWithoutTrailingPunctuation', () => {
+  it.each([
+    ['dhan*', 'dhan'],
+    ['dhan.', 'dhan'],
+    ['dhan%2A', 'dhan'],
+    ['dhan\u201D', 'dhan'],
+    ['dhan%E2%80%9D', 'dhan'],
+    ['dhan\u2019', 'dhan'],
+    ['dhan\u2026', 'dhan'],
+    ['dhan%E2%80%A6', 'dhan'],
+    ['dhan\u00BB', 'dhan'],
+    ['dhan>', 'dhan'],
+    ['dhan\u201D\u2026.', 'dhan'],
+  ])('cleans %s to %s', (segment, expected) => {
+    expect(codeWithoutTrailingPunctuation(segment)).toBe(expected)
+  })
+
+  it.each(['dhan', '*', '\u201D', 'favicon.ico', '.env', 'a b*', '%E0%A4*', '\u201Cdhan'])(
+    'gives null for %s',
+    (segment) => {
+      expect(codeWithoutTrailingPunctuation(segment)).toBeNull()
+    },
+  )
+})
+
+describe('stripTrailingPunctuation', () => {
+  it('does not check the shape of what is left, so a route can apply its own', () => {
+    expect(stripTrailingPunctuation('a'.repeat(55) + '.')).toBe('a'.repeat(55))
+    expect(stripTrailingPunctuation('ab_cd.')).toBe('ab_cd')
+  })
+
+  it('is null when nothing was removed or the escape is malformed', () => {
+    expect(stripTrailingPunctuation('dhan')).toBeNull()
+    expect(stripTrailingPunctuation('%E0%A4*')).toBeNull()
   })
 })

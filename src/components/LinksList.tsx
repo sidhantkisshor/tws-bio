@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import Link from 'next/link'
 import type { User } from '@supabase/supabase-js'
-import { getAnonLinkIds, type HomeLink } from '@/hooks/useLinks'
+import type { HomeLink } from '@/hooks/useLinks'
 import { destinationKind } from '@/lib/destinationKind'
 import { formatDate, getShortUrl } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -136,8 +136,7 @@ function LinkRow({ link }: { link: HomeLink }) {
  * The owner's recent links on the home page, as a ledger: column heads over a
  * 1px ink rule, a hairline between rows, clicks right-aligned in tabular
  * figures, short codes in mono and destinations as host plus path.
- * Anonymous visitors only see it when this browser holds links made before
- * migration 019.
+ * Signed-out visitors never see it: links are owner-only.
  */
 export function LinksList({
   user,
@@ -147,19 +146,11 @@ export function LinksList({
   linksError,
   onRetry,
 }: LinksListProps) {
-  // Anon ids are read after mount so the first client render matches the
-  // server HTML (localStorage is unreadable during SSR).
-  const [hasAnonIds, setHasAnonIds] = useState(false)
-
-  useEffect(() => {
-    setHasAnonIds(getAnonLinkIds().length > 0)
-  }, [])
+  // Links are owner-only, so a signed-out visitor (or one whose session is
+  // still being read) sees nothing here rather than a skeleton that vanishes.
+  if (!user) return null
 
   if (authLoading || linksLoading) {
-    // Never promise content speculatively: first-time visitors (no session,
-    // no anon ids) see nothing here rather than a skeleton that vanishes.
-    if (!user && !hasAnonIds) return null
-
     return (
       <section aria-labelledby="recent-links-heading" aria-busy className="rule-open pt-3.5">
         <LedgerHead />
@@ -203,16 +194,12 @@ export function LinksList({
     <section aria-labelledby="recent-links-heading" className="rule-open pt-3.5">
       <LedgerHead
         action={
-          // Signed-in only: anonymous visitors with pre-019 anon links see this
-          // list too, and /dashboard/links would send them to /login.
-          user ? (
-            <Link
-              href="/dashboard/links"
-              className="inline-flex min-h-11 items-center rounded-ctl text-sm text-accent-text underline decoration-accent-text/40 underline-offset-[3px] hover:decoration-current focus-ring md:min-h-0"
-            >
-              All links
-            </Link>
-          ) : undefined
+          <Link
+            href="/dashboard/links"
+            className="inline-flex min-h-11 items-center rounded-ctl text-sm text-accent-text underline decoration-accent-text/40 underline-offset-[3px] hover:decoration-current focus-ring md:min-h-0"
+          >
+            All links
+          </Link>
         }
       />
       <ColumnHeads />

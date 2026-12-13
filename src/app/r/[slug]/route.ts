@@ -3,7 +3,8 @@ import { NextRequest, NextResponse, after } from 'next/server'
 import { CLICK_RPC_TIMEOUT_MS, clientIp, shouldRecordClick } from '@/lib/clickContext'
 import { readUtm } from '@/lib/forwardParams'
 import { notFoundResponse } from '@/lib/linkPages'
-import { MAX_TRACKED_SLUG, resourceDropDestination } from '@/lib/resourceDrop'
+import { MAX_TRACKED_SLUG, isResourceDropSlug, resourceDropDestination } from '@/lib/resourceDrop'
+import { stripTrailingPunctuation } from '@/lib/shortCodes'
 import { getBrowser, getDevice, getOS } from '@/lib/userAgent'
 import type { Database } from '@/types/database'
 
@@ -30,9 +31,20 @@ export async function GET(
   const slug = rawSlug.toLowerCase()
   const destination = resourceDropDestination(slug, request.nextUrl.searchParams)
 
-  // A mistyped slug from a video description gets the same branded page as any
-  // other dead short link, with a way back to the site.
   if (!destination) {
+    // "tws.bio/r/nifty-setup*" or a sentence-ending full stop from a video
+    // description: send the visitor on to the clean slug, query string kept, and
+    // let that request redirect and count the click once. Nothing is looked up
+    // or recorded here.
+    const stripped = stripTrailingPunctuation(rawSlug)?.toLowerCase()
+    if (stripped && isResourceDropSlug(stripped)) {
+      const target = new URL(`/r/${stripped}`, request.nextUrl.origin)
+      target.search = request.nextUrl.search
+      return NextResponse.redirect(target, 308)
+    }
+
+    // A mistyped slug from a video description gets the same branded page as any
+    // other dead short link, with a way back to the site.
     return notFoundResponse(process.env.NEXT_PUBLIC_APP_URL || request.nextUrl.origin)
   }
 

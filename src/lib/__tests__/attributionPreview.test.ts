@@ -60,4 +60,14 @@ describe('previewAttribution', () => {
       'https://dhan.co/a?ref=1&utm_source=youtube.com&utm_medium=short_link&utm_campaign=k#top',
     )
   })
+
+  it('takes the kill switch from the caller, so a client component can pass what the server read', () => {
+    // The env reads as on, but the caller says the server found it off.
+    const off = previewAttribution('k', 'https://dhan.co/a', { autoTag: false })
+    expect(off.willTag).toBe(false)
+    expect(off.reason).toMatch(/switched off/)
+    // And the other way: the caller's value wins over the env.
+    vi.stubEnv('SHORTLINK_AUTOTAG', 'off')
+    expect(previewAttribution('k', 'https://dhan.co/a', { autoTag: true }).willTag).toBe(true)
+  })
 })

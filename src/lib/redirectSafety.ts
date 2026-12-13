@@ -62,12 +62,14 @@ export function isSafeUrl(url: string): boolean {
 export function pointsAtShortCode(url: string, shortCode: string, shortDomain: string): boolean {
   try {
     const parsed = new URL(url)
-    const host = parsed.hostname.toLowerCase().replace(/^www\./, '')
-    if (host !== shortDomain.toLowerCase().replace(/^www\./, '')) return false
+    const bare = (h: string) => h.toLowerCase().replace(/\.+$/, '').replace(/^www\./, '')
+    if (bare(parsed.hostname) !== bare(shortDomain)) return false
     // Only the exact path /<code> (a trailing slash redirects to it) comes back
     // here: [shortCode] serves a single segment, so a deeper path such as
-    // /r/<slug> belongs to another route and is not a loop.
-    return decodeURIComponent(parsed.pathname).replace(/\/$/, '') === `/${shortCode}`
+    // /r/<slug> belongs to another route and is not a loop. Next.js turns
+    // `//code` and `/\code` into a 308 to `/code`, so runs of slashes count as one.
+    const path = decodeURIComponent(parsed.pathname).replace(/[\\/]+/g, '/')
+    return path.replace(/\/$/, '') === `/${shortCode}`
   } catch {
     return false
   }

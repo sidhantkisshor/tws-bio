@@ -68,7 +68,7 @@ export function TopMovers({
 }: {
   gaining: MoverRow[]
   losing: MoverRow[]
-  /** e.g. "Clicks vs the 30 days before". */
+  /** e.g. "Clicks vs the same length of time before". */
   caption: string
   error?: boolean
   className?: string

@@ -1,0 +1,31 @@
+-- Migration 032: Stop anyone calling get_links_by_ids
+--
+-- NOT YET APPLIED. Apply only AFTER the app version that no longer calls it is
+-- live in production (audit 2026-12-13: useLinks.ts lost its signed-out branch).
+-- Before that, signed-out visitors with old `anon_links` ids in localStorage
+-- would get the "Your links did not load" panel.
+--
+-- Why (audit 2026-12-13, finding A2): get_links_by_ids (018) is SECURITY
+-- DEFINER, granted to anon and returns `SELECT *` for any id, active or not.
+-- It existed only so a browser could list links it created anonymously before
+-- 019. Anonymous creation is gone, and since 020 every such link belongs to
+-- the owner, who reads them through RLS. Nothing in the app calls it now.
+--
+-- What changes: EXECUTE revoked from PUBLIC, anon and authenticated. The
+-- function itself stays (service_role can still call it), so this is undone by
+-- one GRANT if anything turns out to need it.
+--
+-- PREFLIGHT (read-only)
+--   1. The app no longer calls it: `grep -rn get_links_by_ids src` matches only
+--      src/types/database.ts.
+--   2. The deployed production build is the one from that commit or later.
+--   3. Exactly one overload: safe when this returns one row, args "p_ids uuid[]".
+--      SELECT p.proname, pg_get_function_identity_arguments(p.oid) AS args
+--      FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+--      WHERE n.nspname = 'public' AND p.proname = 'get_links_by_ids';
+--
+-- VERIFY (after applying): both false.
+--   SELECT has_function_privilege('anon', 'public.get_links_by_ids(uuid[])', 'EXECUTE'),
+--          has_function_privilege('authenticated', 'public.get_links_by_ids(uuid[])', 'EXECUTE');
+
+REVOKE EXECUTE ON FUNCTION public.get_links_by_ids(uuid[]) FROM PUBLIC, anon, authenticated;

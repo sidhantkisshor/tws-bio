@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { applyLinkFilters, applyLinkSort, chunkIds, sortLinks, type LinkListParams } from '@/lib/linkFilters'
+import { csvEscape } from '@/lib/csv'
 import { getShortUrl } from '@/lib/utils'
 import type { Database } from '@/types/database'
 
@@ -25,14 +26,6 @@ export type LinksExportFilters = LinkListParams
 // produced (just truncated), and the user is told so via toast rather than
 // left guessing why the row count looks short.
 const EXPORT_ROW_LIMIT = 5000
-
-function csvEscape(value: string): string {
-  // Quote any field containing a comma, quote, or newline; double up embedded quotes.
-  if (/[",\n\r]/.test(value)) {
-    return `"${value.replace(/"/g, '""')}"`
-  }
-  return value
-}
 
 function linksToCsv(links: readonly ExportRow[]): string {
   const headers = ['Short Code', 'Short URL', 'Original URL', 'Type', 'Status', 'Total Clicks', 'Created At']

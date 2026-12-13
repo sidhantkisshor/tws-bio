@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  APP_LINK_OWN_HOST_ERROR,
   EXPIRY_HINT_DAY,
   EXPIRY_HINT_EMPTY,
   checkLinkEdit,
@@ -243,5 +244,50 @@ describe('a link that has expired and reached its limit', () => {
       expires_at: storedExpiresAt,
       max_clicks: 57,
     })
+  })
+})
+
+describe('app links on the short domain', () => {
+  it.each(['https://tws.bio/abc', 'http://www.tws.bio/abc', 'https://tws.bio//abc', 'https://TWS.BIO./abc', 'https://tws.bio/r/x', 'https://tws.bio/'])(
+    'refuses %s in either app field with its own message',
+    (value) => {
+      const result = check({ iosDeepLink: value, androidDeepLink: value }, { isDeepLink: true })
+      expect(result.errors.iosDeepLink, value).toBe(APP_LINK_OWN_HOST_ERROR)
+      expect(result.errors.androidDeepLink, value).toBe(APP_LINK_OWN_HOST_ERROR)
+    },
+  )
+
+  it('still accepts an https app link on another host', () => {
+    const result = check(
+      { iosDeepLink: 'https://www.youtube.com/watch?v=abc', androidDeepLink: 'https://music.youtube.com/x' },
+      { isDeepLink: true },
+    )
+    expect(result.errors).toEqual({})
+  })
+
+  it('says the usual message, not this one, for a value the redirect cannot follow at all', () => {
+    const result = check({ iosDeepLink: 'myapp://open' }, { isDeepLink: true })
+    expect(result.errors.iosDeepLink).toMatch(/can't open this link/)
+  })
+
+  it('does not look at the hidden app fields of a plain URL link', () => {
+    expect(check({ iosDeepLink: 'https://tws.bio/abc' }, { isDeepLink: false }).errors).toEqual({})
+  })
+})
+
+describe('tags a short link stamped on a pasted destination', () => {
+  const STAMPED = 'https://invite.dhan.co/?invite=X&utm_source=tws.bio&utm_medium=short_link&utm_campaign=cp'
+
+  it('are taken off the destination and the fallback before they are saved', () => {
+    const result = check({ originalUrl: STAMPED, fallbackUrl: ` ${STAMPED}#h ` }, { isDeepLink: true })
+    expect(result.errors).toEqual({})
+    expect(result.fields.originalUrl).toBe('https://invite.dhan.co/?invite=X')
+    expect(result.update.original_url).toBe('https://invite.dhan.co/?invite=X')
+    expect(result.update.fallback_url).toBe('https://invite.dhan.co/?invite=X#h')
+  })
+
+  it('leave a destination with its own campaign as it was', () => {
+    const own = 'https://ex.com/p?utm_source=newsletter&utm_medium=email&utm_campaign=may'
+    expect(check({ originalUrl: own }).update.original_url).toBe(own)
   })
 })

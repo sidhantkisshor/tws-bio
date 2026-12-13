@@ -1,5 +1,6 @@
 import { isSafeUrl } from './redirectSafety'
-import { isValidUrl, normalizeUrl } from './utils'
+import { stripShortLinkTags } from './shortLinkAttribution'
+import { isValidUrl, normalizeUrl, pointsAtOwnHost } from './utils'
 
 // The checks behind the Edit Link dialog. Each one matches what the redirect
 // does with the value, so the dialog never saves something the redirect would
@@ -78,6 +79,13 @@ const SHORT_DOMAIN = (process.env.NEXT_PUBLIC_SHORT_DOMAIN || 'tws.bio')
 const APP_LINK_ERROR =
   "The redirect can't open this link. Use a supported app link, like youtube:// or instagram://, or an https:// address."
 
+/**
+ * An app link on this site would open the shortener again instead of an app, so
+ * Create and Edit Link refuse it. Shared so both say the same thing.
+ */
+export const APP_LINK_OWN_HOST_ERROR =
+  'Use the app link or the final page, not a tws.bio address. A tws.bio address would open this link again.'
+
 export interface LinkEditFields {
   originalUrl: string
   iosDeepLink: string
@@ -139,10 +147,12 @@ function clickCount(n: number): string {
 
 export function checkLinkEdit(input: LinkEditFields, context: LinkEditContext): LinkEditCheck {
   const fields: LinkEditFields = {
-    originalUrl: normalizeUrl(input.originalUrl),
+    // Tags a short link stamped on a pasted landing URL come off, so they do
+    // not freeze into the destination and block the correct defaults.
+    originalUrl: stripShortLinkTags(normalizeUrl(input.originalUrl)),
     iosDeepLink: input.iosDeepLink.trim(),
     androidDeepLink: input.androidDeepLink.trim(),
-    fallbackUrl: normalizeUrl(input.fallbackUrl),
+    fallbackUrl: stripShortLinkTags(normalizeUrl(input.fallbackUrl)),
     expiresAt: input.expiresAt.trim(),
     maxClicks: input.maxClicks.trim(),
   }
@@ -157,9 +167,13 @@ export function checkLinkEdit(input: LinkEditFields, context: LinkEditContext): 
     // Anything else sends the visitor to the destination with no message.
     if (fields.iosDeepLink && !isSafeUrl(fields.iosDeepLink)) {
       errors.iosDeepLink = APP_LINK_ERROR
+    } else if (fields.iosDeepLink && pointsAtOwnHost(fields.iosDeepLink)) {
+      errors.iosDeepLink = APP_LINK_OWN_HOST_ERROR
     }
     if (fields.androidDeepLink && !isSafeUrl(fields.androidDeepLink)) {
       errors.androidDeepLink = APP_LINK_ERROR
+    } else if (fields.androidDeepLink && pointsAtOwnHost(fields.androidDeepLink)) {
+      errors.androidDeepLink = APP_LINK_OWN_HOST_ERROR
     }
     if (fields.fallbackUrl && !isValidUrl(fields.fallbackUrl)) {
       errors.fallbackUrl = webAddressError(fields.fallbackUrl)

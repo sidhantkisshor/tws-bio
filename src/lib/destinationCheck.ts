@@ -1,3 +1,5 @@
+import { lookup } from 'node:dns/promises'
+import { isIP } from 'node:net'
 import { isBlockedHost } from './utils'
 
 // Server-side only: asks a destination whether it still answers. Never import
@@ -9,9 +11,10 @@ import { isBlockedHost } from './utils'
 //  - broken: the last answer was 4xx or 5xx. A HEAD that gets 400, 403, 404,
 //    405 or 501 is asked again with GET first.
 //  - timeout: no answer within timeoutMs, for the whole chain.
-//  - blocked: the URL, or a redirect hop, points somewhere this checker will not call.
+//  - blocked: the URL, or a redirect hop, points somewhere this checker will not call:
+//    a private host name or IP, or a name that resolves to one (any answer counts).
 //  - error: not http(s), no usable answer, a redirect without a Location, too many
-//    redirects, or a network failure.
+//    redirects, a name that does not resolve, or a network failure.
 //  - skipped: checkDestinations' time budget ran out before this URL started,
 //    or while a shortened check of it was still waiting.
 
@@ -42,13 +45,58 @@ function isBlockedTarget(url: URL, shortDomain: string): boolean {
   return bare === shortDomain || bare.endsWith(`.${shortDomain}`)
 }
 
+/** What a resolver returns: the addresses of a host name, as dns.lookup(host, { all: true }). */
+export type ResolveHost = (host: string) => Promise<{ address: string }[]>
+
+const defaultResolve: ResolveHost = (host) => lookup(host, { all: true })
+
+/** True when a resolved address (not a URL host) is internal. Fails closed on junk. */
+function isBlockedAddress(address: string): boolean {
+  const bare = address.split('%')[0]
+  return isBlockedHost(bare.includes(':') ? `[${bare}]` : bare)
+}
+
+/**
+ * Rejects when `signal` aborts, so a slow resolver cannot outlast the check's
+ * time limit (dns.lookup itself takes no signal).
+ */
+function raceAbort<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(signal.reason)
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason)
+    signal.addEventListener('abort', onAbort, { once: true })
+    work.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort))
+  })
+}
+
+/**
+ * Looks the hop's host name up and says whether ANY address it resolves to is
+ * internal. An IP literal needs no lookup (isBlockedTarget already judged it).
+ * Throws when the name does not resolve, or on abort.
+ *
+ * Known gap: fetch resolves the name again when it connects, so a DNS answer
+ * that changes between this check and the request (DNS rebinding) is not
+ * caught. Closing it means pinning the connection to the checked address.
+ */
+async function resolvesToBlocked(
+  url: URL,
+  resolve: ResolveHost,
+  signal: AbortSignal,
+): Promise<boolean> {
+  const host = url.hostname.toLowerCase().replace(/\.+$/, '').replace(/^\[|\]$/g, '')
+  if (isIP(host)) return false
+  const addresses = await raceAbort(resolve(host), signal)
+  if (addresses.length === 0) throw new Error(`no address for ${host}`)
+  return addresses.some((a) => isBlockedAddress(a.address))
+}
+
 function isTimeout(err: unknown): boolean {
   return err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError')
 }
 
 export async function checkDestination(
   url: string,
-  opts: { timeoutMs?: number; fetchImpl?: typeof fetch; shortDomain?: string } = {},
+  opts: { timeoutMs?: number; fetchImpl?: typeof fetch; shortDomain?: string; lookupImpl?: ResolveHost } = {},
 ): Promise<DestinationResult> {
   const started = Date.now()
   const done = (r: Omit<DestinationResult, 'ms'>): DestinationResult => ({
@@ -56,6 +104,7 @@ export async function checkDestination(
     ms: Date.now() - started,
   })
   const doFetch = opts.fetchImpl ?? fetch
+  const resolve = opts.lookupImpl ?? defaultResolve
   const shortDomain = (opts.shortDomain ?? defaultShortDomain()).toLowerCase().replace(/^www\./, '')
   const signal = AbortSignal.timeout(opts.timeoutMs ?? DEFAULT_TIMEOUT_MS)
 
@@ -75,6 +124,15 @@ export async function checkDestination(
       if (isBlockedTarget(current, shortDomain)) {
         return done({ status: 'blocked', finalUrl: current.toString() })
       }
+      // Every hop, the first request included: a name can point inside.
+      let internal: boolean
+      try {
+        internal = await resolvesToBlocked(current, resolve, signal)
+      } catch (err) {
+        if (isTimeout(err) || signal.aborted) throw err
+        return done({ status: 'error', finalUrl: current.toString() })
+      }
+      if (internal) return done({ status: 'blocked', finalUrl: current.toString() })
 
       const request = (method: 'HEAD' | 'GET') =>
         doFetch(current.toString(), {
@@ -126,6 +184,8 @@ export interface CheckManyOptions {
   timeoutMs?: number
   fetchImpl?: typeof fetch
   shortDomain?: string
+  /** The DNS lookup, for tests. Defaults to dns.lookup with `all: true`. */
+  lookupImpl?: ResolveHost
   /**
    * Time budget for the whole batch, in ms. A URL that would start with less
    * than MIN_START_MS of it left comes back 'skipped' (not called), and a

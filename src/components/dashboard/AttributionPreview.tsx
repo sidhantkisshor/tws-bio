@@ -73,21 +73,26 @@ export interface AttributionPreviewProps {
   shortCode?: string | null
   /** The destination URL as typed. */
   destination: string
+  /**
+   * Whether default tagging is on. Client callers pass useAutoTag(); left out,
+   * the server-only SHORTLINK_AUTOTAG is read, which works on the server only.
+   */
+  autoTag?: boolean
   className?: string
 }
 
-export function AttributionPreview({ shortCode, destination, className }: AttributionPreviewProps) {
+export function AttributionPreview({ shortCode, destination, autoTag, className }: AttributionPreviewProps) {
   const typed = (shortCode ?? '').trim()
   const pending = typed === ''
   const code = pending ? PENDING_CODE : typed
-  const youtube = previewAttribution(code, destination, { exampleReferrer: PLATFORMS[0].referrer })
+  const youtube = previewAttribution(code, destination, { exampleReferrer: PLATFORMS[0].referrer, autoTag })
 
   if (!youtube.willTag || !youtube.params || !youtube.exampleUrl) {
     return <p className={cn('text-sm leading-relaxed text-text-2', className)}>{youtube.reason}</p>
   }
 
   const rows = PLATFORMS.map((p) => {
-    const r = previewAttribution(code, destination, { exampleReferrer: p.referrer })
+    const r = previewAttribution(code, destination, { exampleReferrer: p.referrer, autoTag })
     return { ...p, source: r.willTag && r.params ? r.params.utm_source : null }
   })
   const split = splitUrl(youtube.exampleUrl, destination)

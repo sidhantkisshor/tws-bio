@@ -136,7 +136,7 @@ export default async function DashboardPage({
   const range = parsed === 'all' ? '30d' : parsed
 
   const now = new Date()
-  const { since, priorSince, days } = rangeWindow(range, now)
+  const { since, priorSince, chartPriorSince, days } = rangeWindow(range, now)
   const last30 = rangeWindow('30d', now)
   const last90 = rangeWindow('90d', now)
 
@@ -148,7 +148,7 @@ export default async function DashboardPage({
 
   const startKey = dayKey(since)
   const endKey = dayKey(now)
-  const description = `${windowText(startKey, endKey)}, India time. Changes compare with the ${days} days before.`
+  const description = `${windowText(startKey, endKey)}, India time. Changes compare with the same length of time before.`
   const header = (
     <PageHeader
       title="Overview"
@@ -189,9 +189,11 @@ export default async function DashboardPage({
   // Everything below needs the link ids, and nothing needs anything else, so
   // it all runs together.
   const [series, windows, windows30, referrers, heatmap, devices] = await Promise.all([
-    // One series from the start of the prior window gives both periods: the
-    // chart bars, the dotted prior line, both totals and both busiest days.
-    getClicksOverTimeResult({ timeRange: range, linkIds, since: priorSince.toISOString() }),
+    // One series from the start of the prior chart days gives the chart bars,
+    // the dotted prior line, this window's total and both busiest days. The
+    // prior total comes from `windows` below: its prior window has the same
+    // length as this one, which whole day buckets cannot give.
+    getClicksOverTimeResult({ timeRange: range, linkIds, since: chartPriorSince.toISOString() }),
     getLinkClickWindowsResult({ linkIds, priorSince, since }),
     // linkHealth's "quiet" rule is about the last 30 days whatever the range.
     range === '30d'
@@ -216,9 +218,8 @@ export default async function DashboardPage({
 
   // Clicks per day, this window and the one before.
   const currentDays = zeroFillDays(series.data, since, days)
-  const priorDays = zeroFillDays(series.data, priorSince, days)
+  const priorDays = zeroFillDays(series.data, chartPriorSince, days)
   const clicksNow = currentDays.reduce((s, d) => s + d.clicks, 0)
-  const clicksBefore = priorDays.reduce((s, d) => s + d.clicks, 0)
   const busiest = currentDays.reduce((best, d) => (d.clicks > best.clicks ? d : best), currentDays[0])
   const busiestBefore = priorDays.reduce((m, d) => Math.max(m, d.clicks), 0)
 
@@ -240,6 +241,8 @@ export default async function DashboardPage({
   const clickedNow = Object.values(cur).filter((n) => n > 0).length
   const clickedBefore = Object.values(pri).filter((n) => n > 0).length
   const windowTotal = Object.values(cur).reduce((s, n) => s + n, 0)
+  // Same length as this window and ending where it starts (see rangeWindow).
+  const clicksBefore = Object.values(pri).reduce((s, n) => s + n, 0)
 
   const byId = new Map(links.map((l) => [l.id, l]))
   const movers = computeMovers(cur, pri)
@@ -300,8 +303,8 @@ export default async function DashboardPage({
         <StatCell
           title="Clicks"
           value={seriesError ? '---' : clicksNow}
-          prior={seriesError ? null : clicksBefore}
-          trend={seriesError ? null : computeTrend(clicksNow, clicksBefore)}
+          prior={seriesError || windowsError ? null : clicksBefore}
+          trend={seriesError || windowsError ? null : computeTrend(clicksNow, clicksBefore)}
         />
         <StatCell
           title={!seriesError && busiest && busiest.clicks > 0 ? `Busiest day, ${shortDay(busiest.date)}` : 'Busiest day'}
@@ -351,7 +354,7 @@ export default async function DashboardPage({
         <TopMovers
           gaining={gaining}
           losing={losing}
-          caption={`Clicks vs the ${before}`}
+          caption="Clicks vs the same length of time before"
           error={windowsError}
         />
       </div>

@@ -47,12 +47,33 @@ interface SortableQuery {
 }
 
 /**
- * The search text as it goes into the `.or()` string. `.or()` takes a raw
- * PostgREST filter, so the characters that would break its
- * `col.op.val,col.op.val` grammar are stripped rather than escaped.
+ * The first value of a query parameter. Next gives a repeated key
+ * (?q=a&q=b) as an array, and a page that calls string methods on it crashes.
+ */
+export function firstParam(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value
+}
+
+/**
+ * The search text, cleaned for matching. `.or()` takes a raw PostgREST
+ * filter, so the characters that would break its `col.op.val,col.op.val`
+ * grammar (comma, parentheses) are stripped rather than escaped. `%` is
+ * stripped as a LIKE wildcard, and so is `*`: PostgREST rewrites it to `%`
+ * inside like and ilike values and has no way to escape it. Both the database
+ * filter (applyLinkFilters) and the in-memory one (matchesSearch) start from
+ * this text, so a search matches the same links on screen, in the "/" finder
+ * and in "Export all".
  */
 export function safeSearch(q: string): string {
-  return q.replace(/[(),%]/g, '')
+  return q.replace(/[(),%*]/g, '')
+}
+
+/**
+ * The cleaned search as the middle of an ilike pattern: `\` and `_` are
+ * LIKE syntax too, so each gets a backslash and matches as plain text.
+ */
+function likeLiteral(safeQ: string): string {
+  return safeQ.replace(/[\\_]/g, '\\$&')
 }
 
 // A campaign id is a uuid. Anything else is dropped rather than put into the
@@ -67,10 +88,11 @@ export function applyLinkFilters<Q extends FilterableQuery>(
   if (q) {
     const safeQ = safeSearch(q)
     if (safeQ) {
+      const like = likeLiteral(safeQ)
       const campaigns = (campaignIds ?? []).filter((id) => UUID.test(id))
       const campaignClause = campaigns.length > 0 ? `,campaign_id.in.(${campaigns.join(',')})` : ''
       filtered = filtered.or(
-        `short_code.ilike.%${safeQ}%,original_url.ilike.%${safeQ}%${campaignClause}`
+        `short_code.ilike.%${like}%,original_url.ilike.%${like}%${campaignClause}`
       )
     }
   }
