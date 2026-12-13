@@ -403,7 +403,10 @@ describe('click write key', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     const res = await visit(CODE)
     expect(res.status).toBe(307)
-    await expectNoClick()
+    await runAfterTasks()
+    // Only the lookup may reach the database: no keyed write, and no fallback
+    // to the unkeyed one either.
+    expect(rpc.mock.calls.map(([fn]) => fn)).toEqual(['get_link_by_short_code'])
     expect(error).toHaveBeenCalledWith('CLICK_WRITE_KEY is not set: click not recorded')
   })
 })

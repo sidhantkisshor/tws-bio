@@ -35,7 +35,8 @@
 -- functions; authenticated: cannot):
 --   SELECT has_table_privilege('anon', 'private.click_write_keys', 'SELECT'),
 --          has_function_privilege('anon', 'public.record_click_keyed(text,uuid,text,text,text,text,text,device_type,text,text,text,text,text,text)', 'EXECUTE'),
---          has_function_privilege('anon', 'public.resource_drop_link_id_keyed(text,text)', 'EXECUTE');
+--          has_function_privilege('anon', 'public.resource_drop_link_id_keyed(text,text)', 'EXECUTE'),
+--          has_function_privilege('authenticated', 'public.record_click_keyed(text,uuid,text,text,text,text,text,device_type,text,text,text,text,text,text)', 'EXECUTE');
 
 CREATE SCHEMA IF NOT EXISTS private;
 REVOKE ALL ON SCHEMA private FROM PUBLIC, anon, authenticated;
