@@ -18,7 +18,14 @@ const SHORT_DOMAIN = process.env.NEXT_PUBLIC_SHORT_DOMAIN || 'tws.bio'
 export function previewAttribution(
   shortCode: string,
   destination: string,
-  opts: { exampleReferrer?: string } = {},
+  opts: {
+    exampleReferrer?: string
+    /**
+     * Whether default tagging is on. A client component cannot read the
+     * server-only SHORTLINK_AUTOTAG, so it passes the value the server read.
+     */
+    autoTag?: boolean
+  } = {},
 ): AttributionPreview {
   const none = (reason: string): AttributionPreview => ({
     willTag: false,
@@ -40,7 +47,7 @@ export function previewAttribution(
     return none('App links are sent as they are, with no tags.')
   }
 
-  if (!isAutoTagEnabled()) return none('Default tagging is switched off (SHORTLINK_AUTOTAG=off).')
+  if (!(opts.autoTag ?? isAutoTagEnabled())) return none('Default tagging is switched off (SHORTLINK_AUTOTAG=off).')
 
   const referrer = opts.exampleReferrer ?? 'https://www.youtube.com/'
   const source = attributionSource(referrer, SHORT_DOMAIN)

@@ -29,6 +29,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { AttributionPreview } from '@/components/dashboard/AttributionPreview'
+import { useAutoTag } from '@/components/dashboard/AutoTagContext'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -98,6 +99,7 @@ export function EditLinkDialog({
   onOpenChange: (open: boolean) => void
 }) {
   const router = useRouter()
+  const autoTag = useAutoTag()
   const [saving, setSaving] = useState(false)
   const [fields, setFields] = useState(() => fieldsFromLink(link))
   const [errors, setErrors] = useState<LinkEditErrors>({})
@@ -432,7 +434,7 @@ export function EditLinkDialog({
               <h3 id="edit-attribution-title" className="type-label mb-2">
                 What GA4 receives
               </h3>
-              <AttributionPreview shortCode={link.short_code} destination={fields.originalUrl} />
+              <AttributionPreview shortCode={link.short_code} destination={fields.originalUrl} autoTag={autoTag} />
             </section>
           </div>
 

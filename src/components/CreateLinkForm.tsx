@@ -34,6 +34,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { AttributionPreview } from '@/components/dashboard/AttributionPreview'
+import { useAutoTag } from '@/components/dashboard/AutoTagContext'
 import { useAuth } from '@/hooks/useAuth'
 import type { HomeLink } from '@/hooks/useLinks'
 import type { Database } from '@/types/database'
@@ -175,6 +176,7 @@ export function CreateLinkForm({
   cancelHref,
 }: CreateLinkFormProps) {
   const { user: authUser, loading: authLoading } = useAuth()
+  const autoTag = useAutoTag()
   const user = initialUser && authLoading ? initialUser : authUser
   const init = initialValues ?? {}
   const startsDeep = init.linkType === 'deep_link'
@@ -721,12 +723,12 @@ export function CreateLinkForm({
         )}
       </div>
       {createdLink ? (
-        <AttributionPreview shortCode={createdLink.shortCode} destination={createdLink.destination} />
+        <AttributionPreview shortCode={createdLink.shortCode} destination={createdLink.destination} autoTag={autoTag} />
       ) : destinationValid ? (
         // Most links use a random code, so the tags show as soon as the
         // destination is valid. With no code typed, utm_campaign reads
         // "the short code (set on save)".
-        <AttributionPreview shortCode={code} destination={candidate} />
+        <AttributionPreview shortCode={code} destination={candidate} autoTag={autoTag} />
       ) : (
         <p className="text-sm leading-relaxed text-text-2">
           Enter the destination to see the tags GA4 receives for each platform. With no short link

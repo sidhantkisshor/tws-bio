@@ -51,7 +51,7 @@ export interface LedgerRow {
   kind: string | null
   /** The link's campaign: null for none, name null when it could not be read. */
   campaign: { name: string | null } | null
-  /** Clicks in the last 30 days and the 30 before; null when they did not load. */
+  /** Clicks in the last 30 days and in the same length of time before; null when they did not load. */
   clicks30: number | null
   prior30: number | null
   /** Clicks per day, last 14 days, oldest first. */
@@ -178,7 +178,7 @@ function Change({ row }: { row: LedgerRow }) {
         change.tone === 'new' && 'font-medium text-text-2',
         change.tone === 'flat' && 'text-text-3',
       )}
-      title={`${row.clicks30.toLocaleString('en-US')} clicks in the last 30 days, ${row.prior30.toLocaleString('en-US')} in the 30 before`}
+      title={`${row.clicks30.toLocaleString('en-US')} clicks in the last 30 days, ${row.prior30.toLocaleString('en-US')} in the same length of time before`}
     >
       <LossCue value={change.text} />
       {change.text}
@@ -359,7 +359,7 @@ export function LinksTable({
                 Clicks<span className="sr-only">, last 30 days</span>
               </TableHead>
               <TableHead className="text-right">
-                Change %<span className="sr-only"> against the 30 days before</span>
+                Change %<span className="sr-only"> against the same length of time before</span>
               </TableHead>
               <TableHead className="hidden xl:table-cell">Last 14 days</TableHead>
               <TableHead>

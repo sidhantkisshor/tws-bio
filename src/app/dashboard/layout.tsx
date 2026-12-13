@@ -1,7 +1,9 @@
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import { DashboardMasthead } from '@/components/dashboard/DashboardMasthead'
+import { AutoTagProvider } from '@/components/dashboard/AutoTagContext'
 import { Toaster } from '@/components/ui/sonner'
+import { isAutoTagEnabled } from '@/lib/shortLinkAttribution'
 
 export default async function DashboardLayout({
   children,
@@ -24,7 +26,9 @@ export default async function DashboardLayout({
             overflow-x-clip keeps a wide child from scrolling the page
             sideways; tables that need it scroll inside themselves. */}
         <main className="mx-auto max-w-[1280px] overflow-x-clip px-4 pb-14 md:px-10">
-          {children}
+          {/* SHORTLINK_AUTOTAG is server-only: read it here, per request, for
+              the tagging preview in the Create and Edit Link forms. */}
+          <AutoTagProvider enabled={isAutoTagEnabled()}>{children}</AutoTagProvider>
         </main>
       </div>
       {/* Every dashboard action can toast (edit, delete, export, create). */}
