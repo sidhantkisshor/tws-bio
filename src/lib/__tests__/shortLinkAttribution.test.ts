@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
-import { attributionSource, isAutoTagEnabled, withShortLinkAttribution } from '../shortLinkAttribution'
+import { attributionSource, isAutoTagEnabled, stripShortLinkTags, withShortLinkAttribution } from '../shortLinkAttribution'
 
 const qs = (s: string) => new URLSearchParams(s)
 
@@ -265,5 +265,81 @@ describe('withShortLinkAttribution', () => {
     expect(out).toContain('utm_source=tws.bio')
     expect(out).toContain('utm_medium=short_link')
     expect(out).toContain('utm_campaign=abc123')
+  })
+})
+
+describe('withShortLinkAttribution, empty incoming campaign values', () => {
+  it.each(['utm_source=', 'utm_medium=', 'utm_campaign=', 'UTM_SOURCE=', 'utm_source'])(
+    'still stamps the defaults when the click carries only an empty %s',
+    (query) => {
+      const out = withShortLinkAttribution('https://x.com/p', qs(query), 'abc123', 'tws.bio')
+      expect(out).toBe('https://x.com/p?utm_source=tws.bio&utm_medium=short_link&utm_campaign=abc123')
+    },
+  )
+
+  it('still leaves the destination alone when another incoming campaign key has a value', () => {
+    const out = withShortLinkAttribution('https://x.com/p', qs('utm_source=&utm_campaign=ad'), 'abc123', 'tws.bio')
+    expect(out).toBe('https://x.com/p')
+  })
+})
+
+describe('stripShortLinkTags', () => {
+  const DHAN = 'https://invite.dhan.co/?invite=X&utm_source=tws.bio&utm_medium=short_link&utm_campaign=cp'
+
+  it('removes the three stamped tags and keeps the rest', () => {
+    expect(stripShortLinkTags(DHAN)).toBe('https://invite.dhan.co/?invite=X')
+  })
+
+  it('keeps other params in their order and encoding, and the fragment', () => {
+    expect(
+      stripShortLinkTags(
+        'https://ex.com/p?a=%20b&utm_source=tws.bio&z=1+2&utm_medium=short_link&k&utm_campaign=cp&utm_term=t#h?x',
+      ),
+    ).toBe('https://ex.com/p?a=%20b&z=1+2&k&utm_term=t#h?x')
+    expect(stripShortLinkTags('https://ex.com/p?invite=X&utm_source=a&utm_medium=short_link&utm_campaign=c#h')).toBe(
+      'https://ex.com/p?invite=X#h',
+    )
+  })
+
+  it('drops the question mark when nothing is left, and keeps the fragment', () => {
+    expect(stripShortLinkTags('https://ex.com/p?utm_source=a&utm_medium=short_link&utm_campaign=c')).toBe('https://ex.com/p')
+    expect(stripShortLinkTags('https://ex.com/p?utm_medium=short_link&#top')).toBe('https://ex.com/p#top')
+  })
+
+  it('matches any casing of key and value', () => {
+    expect(stripShortLinkTags('https://ex.com/p?UTM_Source=a&Utm_Medium=SHORT_LINK&UTM_CAMPAIGN=c&q=1')).toBe(
+      'https://ex.com/p?q=1',
+    )
+    expect(stripShortLinkTags('https://ex.com/p?utm%5Fmedium=short%5Flink&utm_source=a&q=1')).toBe('https://ex.com/p?q=1')
+  })
+
+  it('leaves a destination with its own campaign, or no short_link medium, untouched', () => {
+    for (const url of [
+      'https://ex.com/p?utm_source=newsletter&utm_medium=email&utm_campaign=may',
+      'https://ex.com/p?utm_source=tws.bio&utm_campaign=cp',
+      'https://ex.com/p?utm_medium=short_link_x',
+      'https://ex.com/p?utm_medium=',
+      'https://ex.com/p?q=short_link',
+      'https://ex.com/p',
+      'https://ex.com/p#utm_medium=short_link',
+    ]) {
+      expect(stripShortLinkTags(url), url).toBe(url)
+    }
+  })
+
+  it('returns non-http(s) and unparseable input unchanged', () => {
+    for (const value of [
+      'youtube://watch?utm_medium=short_link&utm_source=x',
+      'mailto:a@b.co?utm_medium=short_link',
+      'not a url',
+      '',
+    ]) {
+      expect(stripShortLinkTags(value), value).toBe(value)
+    }
+  })
+
+  it('takes tags off what a stamped redirect would have added, so the defaults can be stamped again', () => {
+    const stamped = withShortLinkAttribution('https://invite.dhan.co/?invite=X', qs(''), 'cp', 'tws.bio')
+    expect(stripShortLinkTags(stamped)).toBe('https://invite.dhan.co/?invite=X')
   })
 })

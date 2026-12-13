@@ -125,6 +125,9 @@ function isBlockedIPv4(quad: string): boolean {
   if (a === 172 && b >= 16 && b <= 31) return true // 172.16.0.0/12 private
   if (a === 192 && b === 168) return true // 192.168.0.0/16 private
   if (a === 169 && b === 254) return true // 169.254.0.0/16 link-local
+  if (a === 100 && b >= 64 && b <= 127) return true // 100.64.0.0/10 carrier-grade NAT
+  if (a === 198 && (b === 18 || b === 19)) return true // 198.18.0.0/15 benchmarking
+  if (a >= 224) return true // 224.0.0.0/4 multicast and 240.0.0.0/4 reserved (255.255.255.255 included)
   return false
 }
 
@@ -174,6 +177,12 @@ function isBlockedIPv6(g: number[]): boolean {
   if (g.every((x) => x === 0)) return true // :: unspecified
   if ((g[0] & 0xfe00) === 0xfc00) return true // fc00::/7 unique local
   if ((g[0] & 0xffc0) === 0xfe80) return true // fe80::/10 link-local
+  if ((g[0] & 0xff00) === 0xff00) return true // ff00::/8 multicast
+  if (g[0] === 0x2002) {
+    // 2002::/16 (6to4): the next 32 bits are an IPv4 address.
+    const quad = [(g[1] >> 8) & 0xff, g[1] & 0xff, (g[2] >> 8) & 0xff, g[2] & 0xff].join('.')
+    return isBlockedIPv4(quad)
+  }
   // Embedded-IPv4 forms: decode the trailing 32 bits and range-check them:
   //   ::ffff:0:0/96 (IPv4-mapped), ::/96 (deprecated IPv4-compatible),
   //   64:ff9b::/96 (NAT64 well-known prefix).
@@ -223,11 +232,17 @@ export const BLOCKED_HOSTNAMES = {
   test: (hostname: string): boolean => isBlockedHost(hostname),
 }
 
+// A host as own-host checks compare it: lowercase, no trailing dots (the
+// fully-qualified `tws.bio.` is the same site), no `www.`.
+function bareOwnHost(host: string): string {
+  return host.toLowerCase().replace(/\.+$/, '').replace(/^www\./, '')
+}
+
 // Hosts that serve this app: the short-link domain and the app URL's host.
 function ownHosts(): Set<string> {
   const hosts = new Set<string>()
   const add = (host: string | undefined) => {
-    if (host) hosts.add(host.toLowerCase().replace(/^www\./, ''))
+    if (host) hosts.add(bareOwnHost(host))
   }
   add(process.env.NEXT_PUBLIC_SHORT_DOMAIN || 'tws.bio')
   try {
@@ -236,6 +251,22 @@ function ownHosts(): Set<string> {
     // An unparseable app URL adds nothing.
   }
   return hosts
+}
+
+/**
+ * True when `url` is an http(s) address on this app's own host (the short
+ * domain or the app URL's host), whatever the path. A stored app deep link is
+ * never meant to be the shortener itself, so the deep-link save checks refuse
+ * every such address.
+ */
+export function pointsAtOwnHost(url: string): boolean {
+  try {
+    const parsed = new URL(url)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false
+    return ownHosts().has(bareOwnHost(parsed.hostname))
+  } catch {
+    return false
+  }
 }
 
 export function isValidUrl(url: string): boolean {
@@ -256,9 +287,10 @@ export function isValidUrl(url: string): boolean {
     // A destination on this app's own host is another short link. Following it
     // records a second click, and two links that point at each other loop
     // until the browser gives up, recording a click on every hop. App pages on
-    // the same host (the home page, /r/{slug}) are fine.
-    if (ownHosts().has(parsed.hostname.toLowerCase().replace(/^www\./, ''))) {
-      const first = parsed.pathname.split('/')[1] ?? ''
+    // the same host (the home page, /r/{slug}) are fine. Next.js answers
+    // `//abc` and `/\abc` with a 308 to `/abc`, so runs of slashes count as one.
+    if (ownHosts().has(bareOwnHost(parsed.hostname))) {
+      const first = parsed.pathname.replace(/[\\/]+/g, '/').split('/')[1] ?? ''
       if (first !== '' && !isReservedShortCode(first)) return false
     }
     return true

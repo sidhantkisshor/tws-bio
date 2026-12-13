@@ -44,7 +44,7 @@ const SHORT_DOMAIN = process.env.NEXT_PUBLIC_SHORT_DOMAIN || 'tws.bio'
 // blank tab until the platform kills the function.
 const LOOKUP_TIMEOUT_MS = 2500
 
-// A destination or web fallback that is this same short link would send the
+// A destination, web fallback or app link that is this same short link would send the
 // visitor straight back here, recording a click on every hop until the browser
 // gives up.
 function selfLoopResponse(homeUrl: string): NextResponse {
@@ -226,7 +226,12 @@ export async function GET(
     if (deepLink && isSafeUrl(deepLink) && rawFallbackUrl) {
       // Both the intent redirect and the interstitial send a visitor without
       // the app to this fallback, so a fallback that is this link would loop.
-      if (pointsAtShortCode(rawFallbackUrl, link.short_code, SHORT_DOMAIN)) {
+      // An app link that is this link loops too: the interstitial navigates to
+      // it as a fresh page every time, and Android gets a redirect to itself.
+      if (
+        pointsAtShortCode(rawFallbackUrl, link.short_code, SHORT_DOMAIN) ||
+        pointsAtShortCode(deepLink, link.short_code, SHORT_DOMAIN)
+      ) {
         return selfLoopResponse(homeUrl)
       }
 

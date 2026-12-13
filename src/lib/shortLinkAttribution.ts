@@ -169,8 +169,10 @@ export function withShortLinkAttribution(
   for (const key of url.searchParams.keys()) {
     if (SOURCE_KEYS.has(key.toLowerCase())) return destination
   }
-  for (const key of incoming.keys()) {
-    if (SOURCE_KEYS.has(key.toLowerCase())) return destination
+  // An empty value (`?utm_source=`) is dropped by the forwarder, so it is not a
+  // declared campaign here either: the default tags still go on.
+  for (const [key, value] of incoming) {
+    if (value && SOURCE_KEYS.has(key.toLowerCase())) return destination
   }
 
   const added = [
@@ -188,4 +190,57 @@ export function withShortLinkAttribution(
 
   const separator = !base.includes('?') ? '?' : base.endsWith('?') ? '' : '&'
   return `${base}${separator}${added}${hash}`
+}
+
+/** Percent-decode a query piece, `+` as a space; the piece itself when it is not valid encoding. */
+function decodeQueryPiece(piece: string): string {
+  try {
+    return decodeURIComponent(piece.replace(/\+/g, ' '))
+  } catch {
+    return piece
+  }
+}
+
+/**
+ * Remove the tags a short link stamped on a destination the owner pasted in.
+ *
+ * Copying the page you landed on after clicking a short link carries that
+ * click's `utm_source`, `utm_medium=short_link` and `utm_campaign` along. Saved
+ * as the destination, they would sit there for good and stop the correct
+ * default tags from ever being added. So when the query has a `utm_medium` of
+ * `short_link` (any casing of key or value), `utm_source`, `utm_medium` and
+ * `utm_campaign` are removed in any key casing. Every other param keeps its
+ * order and encoding, the fragment stays, and a query left empty loses its `?`.
+ *
+ * Works on the raw string, never re-serialised, so the bytes of what stays are
+ * untouched. Input that is not `http:` or `https:`, or does not parse, comes
+ * back unchanged.
+ */
+export function stripShortLinkTags(url: string): string {
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    return url
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return url
+
+  const hashIndex = url.indexOf('#')
+  const beforeHash = hashIndex === -1 ? url : url.slice(0, hashIndex)
+  const hash = hashIndex === -1 ? '' : url.slice(hashIndex)
+  const queryIndex = beforeHash.indexOf('?')
+  if (queryIndex === -1) return url
+  const base = beforeHash.slice(0, queryIndex)
+  const pieces = beforeHash.slice(queryIndex + 1).split('&')
+
+  const keyOf = (piece: string) => decodeQueryPiece(piece.split('=')[0]).toLowerCase()
+  const stamped = pieces.some((piece) => {
+    if (keyOf(piece) !== 'utm_medium') return false
+    const eq = piece.indexOf('=')
+    return eq !== -1 && decodeQueryPiece(piece.slice(eq + 1)).toLowerCase() === SHORT_LINK_MEDIUM
+  })
+  if (!stamped) return url
+
+  const query = pieces.filter((piece) => !SOURCE_KEYS.has(keyOf(piece))).join('&')
+  return `${base}${query ? `?${query}` : ''}${hash}`
 }

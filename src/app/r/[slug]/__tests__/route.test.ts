@@ -116,4 +116,43 @@ describe('GET /r/[slug]', () => {
     expect(after).not.toHaveBeenCalled()
     expect(rpc).not.toHaveBeenCalled()
   })
+
+  it.each([
+    { raw: 'nifty-setup*', to: 'https://tws.bio/r/nifty-setup' },
+    { raw: 'nifty-setup.', to: 'https://tws.bio/r/nifty-setup' },
+    { raw: 'nifty-setup%2A', to: 'https://tws.bio/r/nifty-setup' },
+    { raw: 'nifty-setup\u201D', to: 'https://tws.bio/r/nifty-setup' },
+    { raw: 'nifty-setup%E2%80%A6', to: 'https://tws.bio/r/nifty-setup' },
+    { raw: 'Nifty-Setup),', to: 'https://tws.bio/r/nifty-setup' },
+    { raw: 'a'.repeat(55) + '.', to: `https://tws.bio/r/${'a'.repeat(55)}` },
+  ])('sends $raw to $to with a 308, no lookup and no click', async ({ raw, to }) => {
+    const request = new NextRequest(`https://tws.bio/r/${encodeURIComponent(raw)}`, {
+      headers: { 'user-agent': CHROME_DESKTOP },
+    })
+    const res = await GET(request, { params: Promise.resolve({ slug: raw }) })
+    expect(res.status).toBe(308)
+    expect(res.headers.get('location')).toBe(to)
+    expect(after).not.toHaveBeenCalled()
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it('keeps the query string on the 308', async () => {
+    const request = new NextRequest('https://tws.bio/r/nifty-setup*?utm_source=yt&fbclid=abc', {
+      headers: { 'user-agent': CHROME_DESKTOP },
+    })
+    const res = await GET(request, { params: Promise.resolve({ slug: 'nifty-setup*' }) })
+    expect(res.status).toBe(308)
+    expect(res.headers.get('location')).toBe('https://tws.bio/r/nifty-setup?utm_source=yt&fbclid=abc')
+  })
+
+  it.each(['*', 'a*', '-abc.', 'ab_cd.', 'a/b.', 'a'.repeat(61) + '.'])(
+    'still answers the slug "%s", which is not a valid slug once cleaned, with the branded 404',
+    async (slug) => {
+      const res = await visit(slug)
+      expect(res.status).toBe(404)
+      expect(res.headers.get('location')).toBeNull()
+      expect(after).not.toHaveBeenCalled()
+      expect(rpc).not.toHaveBeenCalled()
+    },
+  )
 })

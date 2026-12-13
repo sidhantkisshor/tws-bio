@@ -4,7 +4,8 @@ import { useState, useRef, useEffect } from 'react'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import { ChevronRight } from 'lucide-react'
-import { cn, formatDate, generateShortCode, isValidUrl, getShortUrl, normalizeUrl } from '@/lib/utils'
+import { cn, formatDate, generateShortCode, isValidUrl, getShortUrl, normalizeUrl, pointsAtOwnHost } from '@/lib/utils'
+import { stripShortLinkTags } from '@/lib/shortLinkAttribution'
 import { isSafeUrl } from '@/lib/redirectSafety'
 import { isReservedShortCode } from '@/lib/shortCodes'
 import {
@@ -17,6 +18,7 @@ import {
   checkLinkEdit,
   endOfIstDay,
   expiryHint,
+  APP_LINK_OWN_HOST_ERROR,
 } from '@/lib/linkEdit'
 import { destinationKind, type DestinationKind } from '@/lib/destinationKind'
 import { toast } from 'sonner'
@@ -381,8 +383,10 @@ export function CreateLinkForm({
 
     // Every check runs here, before any request: the form is noValidate. Enter
     // submits without a blur, so a pasted bare host is completed here as well.
-    const destination = normalizeUrl(url)
-    const fallback = normalizeUrl(fallbackUrl)
+    // Tags a short link stamped on a pasted landing URL come off, so they do
+    // not freeze into the destination and block the correct defaults.
+    const destination = stripShortLinkTags(normalizeUrl(url))
+    const fallback = stripShortLinkTags(normalizeUrl(fallbackUrl))
     const iosLink = iosDeepLink.trim()
     const androidLink = androidDeepLink.trim()
     if (destination !== url) setUrl(destination)
@@ -429,7 +433,9 @@ export function CreateLinkForm({
     // are only sent, and only shown, for a deep link.
     if (linkType === 'deep_link') {
       if (iosLink && !isSafeUrl(iosLink)) errors.iosDeepLink = DEEP_LINK_ERROR
+      else if (iosLink && pointsAtOwnHost(iosLink)) errors.iosDeepLink = APP_LINK_OWN_HOST_ERROR
       if (androidLink && !isSafeUrl(androidLink)) errors.androidDeepLink = DEEP_LINK_ERROR
+      else if (androidLink && pointsAtOwnHost(androidLink)) errors.androidDeepLink = APP_LINK_OWN_HOST_ERROR
       if (fallback && !isValidUrl(fallback)) errors.fallbackUrl = 'Please enter a valid fallback URL'
     }
 
