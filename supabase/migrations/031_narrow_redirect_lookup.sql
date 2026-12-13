@@ -1,6 +1,7 @@
 -- Migration 031: Narrow the anonymous redirect lookup, and stop anon calling the create RPCs
 --
--- NOT YET APPLIED. Run the preflight first: the remote has drifted from these files before (CLAUDE.md).
+-- APPLIED to production on 2026-12-13 through the Supabase MCP (preflight and verify passed: owner postgres, anon can call the lookup but not the create functions, live redirects 307).
+-- Before re-running anywhere else, run the preflight below: the remote has drifted from these files before (CLAUDE.md).
 --
 -- Why (audit 2026-12-13, findings A2 and R8): get_link_by_short_code is SECURITY
 -- DEFINER, granted to anon and returned `SELECT *`. Anyone holding the public
