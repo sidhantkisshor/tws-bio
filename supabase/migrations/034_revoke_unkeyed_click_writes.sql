@@ -1,5 +1,10 @@
 -- 034: take the unkeyed click writes away from the API roles
 --
+-- APPLIED to production on 2026-12-13, after PR 23 went live and a real click
+-- on each route recorded through the keyed functions. Verify passed, a real
+-- click still recorded afterwards, and a direct REST call to the unkeyed
+-- function now gets 42501.
+--
 -- APPLY ONLY AFTER the app that calls record_click_keyed and
 -- resource_drop_link_id_keyed (033) is live AND a real click on production has
 -- been seen to record. Applied any earlier, every click stops being stored.
