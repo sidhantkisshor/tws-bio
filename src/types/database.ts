@@ -358,7 +358,21 @@ export type Database = {
       }
       get_link_by_short_code: {
         Args: { p_short_code: string }
-        Returns: Database['public']['Tables']['links']['Row'][]
+        // Migration 031: only what the redirect needs. total_clicks is NULL
+        // unless the link has a click limit.
+        Returns: {
+          id: string
+          short_code: string
+          original_url: string
+          ios_deep_link: string | null
+          android_deep_link: string | null
+          fallback_url: string | null
+          link_type: Database['public']['Enums']['link_type'] | null
+          expires_at: string | null
+          max_clicks: number | null
+          total_clicks: number | null
+          campaign_id: string | null
+        }[]
       }
       get_links_by_ids: {
         Args: { p_ids: string[] }
