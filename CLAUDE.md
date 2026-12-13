@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-tws.bio is a URL shortener with analytics and mobile deep linking: Next.js 16 (App Router), React 19, TypeScript 5, Tailwind CSS v4, Supabase (PostgreSQL + Auth).
+tws.bio is a URL shortener with analytics and mobile deep linking: Next.js 16 (App Router), React 19, TypeScript 6, Tailwind CSS v4, Supabase (PostgreSQL + Auth).
 
 ## Commands
 
@@ -19,7 +19,7 @@ npm run typecheck # tsc --noEmit
 
 Vitest (`vitest.config.ts`, `environment: node`); specs live in `src/**/__tests__/`. They cover the two redirect route handlers (`[shortCode]` and `r/[slug]`, run with Supabase and `after()` mocked), URL safety, short codes (including checks that every top-level route is reserved and that migration 027's SQL list matches), the measurement layer (`sgtm`, `forwardParams`, `shortLinkAttribution`, `clickContext`), and the dashboard logic modules. Add tests for pure/logic functions; there is no component/E2E harness.
 
-**Runtime:** Node 24 is pinned via `engines.node` (`^24.0.0`) and `.nvmrc`. Vercel builds with `engines.node` (the dashboard "Node.js Version" setting still reads 22.x and is overridden). Keep the two files in step and check the build log after changing them: a range Vercel cannot resolve to a supported major (20.x, 22.x, 24.x) fails the build.
+**Runtime:** Node 24 is pinned via `engines.node` (`^24.0.0`) and `.nvmrc`. Vercel builds with `engines.node` (the dashboard "Node.js Version" setting still reads 22.x and is overridden). Keep the two files in step and check the build log after changing them: a range Vercel cannot resolve to a supported major (22.x, 24.x, 26.x) fails the build.
 
 **Region:** functions are pinned to `bom1` (Mumbai) by `"regions"` in `vercel.json`, because the Supabase database is in AWS `ap-south-1` and most clicks come from India. Every redirect waits on one database lookup; in `iad1` (the default) a lookup took about 1 second. Keep the function region next to the database, use one region only. Check on a live response: `X-Vercel-Id` reads `<edge>::<function region>::<id>`.
 
