@@ -50,6 +50,16 @@
 --      FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
 --      WHERE n.nspname = 'public' AND p.proname IN ('create_link', 'create_deep_link');
 --
+-- 4. The role applying this owns the function and the table. DROP then CREATE
+--    makes the applying role the new owner, and a SECURITY DEFINER lookup run
+--    by an owner that neither owns links nor bypasses RLS would find nothing,
+--    so every short link would 404. Safe when all three names match (checked
+--    2026-12-13: postgres, postgres, postgres).
+--      SELECT (SELECT proowner::regrole FROM pg_proc
+--               WHERE oid = 'public.get_link_by_short_code(text)'::regprocedure) AS fn_owner,
+--             (SELECT relowner::regrole FROM pg_class WHERE oid = 'public.links'::regclass) AS links_owner,
+--             current_user;
+--
 -- VERIFY (after applying)
 --   SELECT p.proname,
 --          has_function_privilege('anon', p.oid, 'EXECUTE') AS anon_exec,
