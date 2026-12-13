@@ -92,7 +92,7 @@ export default async function CampaignDetailPage({
 
   const { range: rangeParam } = await searchParams
   const timeRange = parseTimeRange(rangeParam)
-  const { since, priorSince, days } = rangeWindow(timeRange)
+  const { since, priorSince, chartPriorSince, days } = rangeWindow(timeRange)
   const sinceIso = since?.toISOString() ?? null
   const retryHref = `/dashboard/campaigns/${id}?range=${timeRange}`
 
@@ -141,7 +141,7 @@ export default async function CampaignDetailPage({
     linkIds.length > 0
       ? await Promise.all([
           // The current and prior windows in one series.
-          getClicksOverTimeResult({ ...filter, since: priorSince?.toISOString() ?? sinceIso }),
+          getClicksOverTimeResult({ ...filter, since: chartPriorSince?.toISOString() ?? sinceIso }),
           getTotalClicksResult(filter),
           // The current and prior windows in one count, with the link ids in
           // the RPC's POST body. 'all' has no prior window.
@@ -161,8 +161,8 @@ export default async function CampaignDetailPage({
 
   let current: DailyClicks[]
   let prior: DailyClicks[] | null = null
-  if (priorSince && days !== null) {
-    const both = zeroFillDays(seriesResult.data, priorSince, days * 2)
+  if (chartPriorSince && days !== null) {
+    const both = zeroFillDays(seriesResult.data, chartPriorSince, days * 2)
     prior = both.slice(0, days)
     current = both.slice(days)
   } else {

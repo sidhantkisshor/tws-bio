@@ -6,6 +6,7 @@ import {
   chipLinkIds,
   chunkIds,
   fillDailyClicks,
+  firstParam,
   isExpiringSoon,
   kindSlug,
   matchesListFilters,
@@ -13,6 +14,7 @@ import {
   matchingCampaignIds,
   parseKind,
   parseShow,
+  safeSearch,
   sortLinks,
   type IndexedLink,
   type LinkFilters,
@@ -383,5 +385,92 @@ describe('chunkIds', () => {
     expect(chunkIds(['a', 'b', 'c', 'd', 'e'], 2)).toEqual([['a', 'b'], ['c', 'd'], ['e']])
     expect(chunkIds([], 2)).toEqual([])
     expect(chunkIds(Array.from({ length: 301 }, (_, i) => String(i))).map((c) => c.length)).toEqual([150, 150, 1])
+  })
+})
+
+// A tiny Postgres ILIKE: `%` any run, `_` any one character, `\` escapes the
+// next character. Enough to check that the pattern applyLinkFilters sends
+// matches the same rows the page's in-memory search does.
+function ilike(value: string, pattern: string): boolean {
+  let re = ''
+  for (let i = 0; i < pattern.length; i++) {
+    const ch = pattern[i]
+    if (ch === '\\') re += pattern[++i].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    else if (ch === '%') re += '[\\s\\S]*'
+    else if (ch === '_') re += '[\\s\\S]'
+    else re += ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  }
+  return new RegExp(`^${re}$`, 'i').test(value)
+}
+
+/** The short_code ilike pattern applyLinkFilters sends for a search. */
+function codePattern(q: string): string | null {
+  const [call] = filterCalls({ q })
+  if (!call) return null
+  const clause = String(call[1]).split(',')[0]
+  return clause.slice('short_code.ilike.'.length)
+}
+
+describe('literal search in the database filter', () => {
+  it('escapes _ and \\ so they match as plain text', () => {
+    expect(filterCalls({ q: 'utm_source' })).toStrictEqual([
+      ['or', 'short_code.ilike.%utm\\_source%,original_url.ilike.%utm\\_source%'],
+    ])
+    expect(filterCalls({ q: 'a\\b' })).toStrictEqual([
+      ['or', 'short_code.ilike.%a\\\\b%,original_url.ilike.%a\\\\b%'],
+    ])
+  })
+
+  it('drops * because PostgREST turns it into % and cannot escape it', () => {
+    expect(safeSearch('a*b')).toBe('ab')
+    expect(filterCalls({ q: 'a*b' })).toStrictEqual([
+      ['or', 'short_code.ilike.%ab%,original_url.ilike.%ab%'],
+    ])
+    expect(filterCalls({ q: '*' })).toStrictEqual([])
+  })
+
+  it('still strips commas and parentheses, which would break the .or() grammar', () => {
+    const [call] = filterCalls({ q: 'a,b),original_url.eq.(x' })
+    const clauses = String(call[1]).split(',')
+    expect(clauses).toHaveLength(2)
+    expect(String(call[1])).not.toMatch(/[()]/)
+  })
+
+  it('matches the same links as the on-screen search, wildcard characters included', () => {
+    const rows = ['utm_source', 'utm-source', 'utmXsource', 'a_b', 'axb', 'a*b', 'ab', 'a\\b', 'c:\\x']
+    for (const q of ['utm_source', 'a_b', 'a*b', 'a\\b', '_', '\\', 'UTM_SOURCE', 'b']) {
+      const pattern = codePattern(q)
+      for (const code of rows) {
+        const onScreen = matchesSearch(
+          { short_code: code, original_url: 'https://example.org/', campaign_id: null },
+          q,
+          new Set()
+        )
+        const inDatabase = pattern === null ? true : ilike(code, pattern)
+        // The URL clause is out of this check: the destination holds no search text.
+        expect({ q, code, match: inDatabase }).toStrictEqual({ q, code, match: onScreen })
+      }
+    }
+  })
+
+  it('a search for utm_source no longer matches utm-source', () => {
+    const pattern = codePattern('utm_source')!
+    expect(ilike('utm_source', pattern)).toBe(true)
+    expect(ilike('utm-source', pattern)).toBe(false)
+  })
+})
+
+describe('firstParam', () => {
+  it('takes the first value of a repeated parameter', () => {
+    expect(firstParam(['a', 'b'])).toBe('a')
+  })
+
+  it('passes a single value and a missing one through', () => {
+    expect(firstParam('a')).toBe('a')
+    expect(firstParam(undefined)).toBeUndefined()
+  })
+
+  it('gives undefined for an empty array', () => {
+    expect(firstParam([])).toBeUndefined()
   })
 })

@@ -5,6 +5,7 @@ import {
   SPARKLINE_DAYS,
   dayKey,
   parseTimeRange,
+  priorWindowTotal,
   rangeWindow,
   sparklineWindow,
   zeroFillDays,
@@ -82,36 +83,37 @@ describe('parseTimeRange', () => {
 describe('rangeWindow', () => {
   it('covers exactly N whole IST days, ending today', () => {
     // Every bound is IST midnight, which is 18:30 UTC on the date before.
-    expect(rangeWindow('7d', NOW)).toEqual({
+    expect(rangeWindow('7d', NOW)).toMatchObject({
       since: new Date('2026-10-12T18:30:00.000Z'),
-      priorSince: new Date('2026-10-05T18:30:00.000Z'),
+      chartPriorSince: new Date('2026-10-05T18:30:00.000Z'),
       days: 7,
     })
-    expect(rangeWindow('30d', NOW)).toEqual({
+    expect(rangeWindow('30d', NOW)).toMatchObject({
       since: new Date('2026-09-19T18:30:00.000Z'),
-      priorSince: new Date('2026-08-20T18:30:00.000Z'),
+      chartPriorSince: new Date('2026-08-20T18:30:00.000Z'),
       days: 30,
     })
-    expect(rangeWindow('90d', NOW)).toEqual({
+    expect(rangeWindow('90d', NOW)).toMatchObject({
       since: new Date('2026-07-21T18:30:00.000Z'),
-      priorSince: new Date('2026-04-22T18:30:00.000Z'),
+      chartPriorSince: new Date('2026-04-22T18:30:00.000Z'),
       days: 90,
     })
   })
 
-  it('puts the prior window right before the current one, at the same length', () => {
+  it('puts the chart prior days right before the current ones, as whole days', () => {
     for (const range of ['7d', '30d', '90d'] as const) {
       // A bounded range types its window as non-null, so no `!` is needed here.
-      const { since, priorSince, days } = rangeWindow(range, NOW)
+      const { since, chartPriorSince, days } = rangeWindow(range, NOW)
       expect(days).toBe(RANGE_DAYS[range])
-      expect(since.getTime() - priorSince.getTime()).toBe(RANGE_DAYS[range] * DAY)
+      expect(since.getTime() - chartPriorSince.getTime()).toBe(RANGE_DAYS[range] * DAY)
       // Today is the last whole day of the current window.
       expect(TODAY_START - since.getTime()).toBe((RANGE_DAYS[range] - 1) * DAY)
     }
   })
 
-  it('keeps the same window from the first to the last moment of the IST day', () => {
-    const expected = rangeWindow('7d', NOW)
+  it('keeps the same days from the first to the last moment of the IST day', () => {
+    const { since, chartPriorSince, days } = rangeWindow('7d', NOW)
+    const expected = { since, chartPriorSince, days }
     // 00:00, 00:30, 23:59 and 23:59:59.999 on 19 October in India.
     for (const iso of [
       '2026-10-18T18:30:00.000Z',
@@ -119,7 +121,7 @@ describe('rangeWindow', () => {
       '2026-10-19T18:29:00.000Z',
       '2026-10-19T18:29:59.999Z',
     ]) {
-      expect(rangeWindow('7d', new Date(iso))).toEqual(expected)
+      expect(rangeWindow('7d', new Date(iso))).toMatchObject(expected)
     }
     // 00:00 on 20 October in India starts the next window.
     expect(rangeWindow('7d', new Date('2026-10-19T18:30:00.000Z')).since).toEqual(
@@ -139,13 +141,14 @@ describe('rangeWindow', () => {
   })
 
   it('stays put at UTC midnight, which is 05:30 in India', () => {
-    expect(rangeWindow('7d', new Date('2026-10-19T23:59:59.999Z'))).toEqual(
-      rangeWindow('7d', new Date('2026-10-20T00:00:00.000Z'))
-    )
+    expect(rangeWindow('7d', new Date('2026-10-19T23:59:59.999Z'))).toMatchObject({
+      since: rangeWindow('7d', new Date('2026-10-20T00:00:00.000Z')).since,
+      days: 7,
+    })
   })
 
   it('has no bounds for all time', () => {
-    expect(rangeWindow('all', NOW)).toEqual({ since: null, priorSince: null, days: null })
+    expect(rangeWindow('all', NOW)).toEqual({ since: null, priorSince: null, chartPriorSince: null, days: null })
   })
 
   it('defaults now to the current time', () => {
@@ -450,5 +453,65 @@ describe('sparklineWindow', () => {
     expect(filled[0]).toBe(1)
     expect(filled[13]).toBe(3)
     expect(filled.slice(1, 13).every((n) => n === 0)).toBe(true)
+  })
+})
+
+describe('rangeWindow: like-for-like change windows', () => {
+  const MINUTE = 60 * 1000
+  // 00:30 and 12:00 on 19 October in India.
+  const NIGHT = new Date('2026-10-18T19:00:00.000Z')
+  const NOON = new Date('2026-10-19T06:30:00.000Z')
+
+  it('makes the prior window as long as the current one and end it where the current one starts', () => {
+    for (const now of [NIGHT, NOON, NOW, new Date('2026-10-19T18:29:00.000Z')]) {
+      for (const range of ['7d', '30d', '90d'] as const) {
+        const { since, priorSince } = rangeWindow(range, now)
+        expect(since.getTime() - priorSince.getTime()).toBe(now.getTime() - since.getTime())
+      }
+    }
+  })
+
+  it('starts the prior window at since - (now - since)', () => {
+    // 00:30 IST: 6 days and 30 minutes into the 7 day window.
+    const { since, priorSince } = rangeWindow('7d', NIGHT)
+    expect(since).toEqual(new Date('2026-10-12T18:30:00.000Z'))
+    expect(priorSince).toEqual(new Date(since.getTime() - (6 * DAY + 30 * MINUTE)))
+  })
+
+  // Flat traffic: one click every minute. The Change figure counts clicks in
+  // [since, now] against [priorSince, since), the way get_total_clicks and
+  // get_link_click_windows do, and must read as no change.
+  function countBetween(from: number, to: number): number {
+    // Clicks sit on whole minutes; the window is half-open [from, to).
+    return Math.ceil(to / MINUTE) - Math.ceil(from / MINUTE)
+  }
+
+  it.each([
+    ['00:30 IST', NIGHT],
+    ['noon IST', NOON],
+    ['23:59 IST', new Date('2026-10-19T18:29:00.000Z')],
+  ])('shows no change for flat traffic at %s', (_label, now) => {
+    for (const range of ['7d', '30d', '90d'] as const) {
+      const { since, priorSince } = rangeWindow(range, now)
+      const current = countBetween(since.getTime(), now.getTime())
+      const prior = countBetween(priorSince.getTime(), since.getTime())
+      expect(prior).toBe(current)
+    }
+  })
+
+  it('priorWindowTotal on a count from priorSince gives exactly the prior window', () => {
+    const now = NIGHT
+    const { since, priorSince } = rangeWindow('7d', now)
+    const combined = { data: countBetween(priorSince.getTime(), now.getTime()), error: false }
+    const current = { data: countBetween(since.getTime(), now.getTime()), error: false }
+    expect(priorWindowTotal(combined, current)).toBe(countBetween(priorSince.getTime(), since.getTime()))
+  })
+
+  it('the old whole-day prior window read flat traffic as a loss', () => {
+    // What chartPriorSince would have given a Change figure at 00:30 IST.
+    const { since, chartPriorSince } = rangeWindow('7d', NIGHT)
+    const current = countBetween(since.getTime(), NIGHT.getTime())
+    const prior = countBetween(chartPriorSince.getTime(), since.getTime())
+    expect(current).toBeLessThan(prior)
   })
 })

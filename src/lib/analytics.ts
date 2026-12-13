@@ -68,25 +68,42 @@ export function parseTimeRange(param: string | undefined | null): TimeRange {
   }
 }
 
-export type BoundedRangeWindow = { since: Date; priorSince: Date; days: number }
-export type RangeWindow = BoundedRangeWindow | { since: null; priorSince: null; days: null }
+export type BoundedRangeWindow = {
+  since: Date
+  priorSince: Date
+  chartPriorSince: Date
+  days: number
+}
+export type RangeWindow =
+  | BoundedRangeWindow
+  | { since: null; priorSince: null; chartPriorSince: null; days: null }
 
 /**
  * The window a range covers: `days` whole IST days with today as the last
- * one, and `priorSince`, the start of the same-length window just before it.
- * Both bounds are IST midnight, which as an instant is 18:30 UTC on the date
- * before. A rolling `now - N days` start gave N+1 chart buckets with a partial
- * first day, which always read as growth. 'all' has no bounds.
+ * one (IST midnight, which as an instant is 18:30 UTC on the date before).
+ * A rolling `now - N days` start gave N+1 chart buckets with a partial first
+ * day, which always read as growth. 'all' has no bounds.
+ *
+ * Two prior starts, for two jobs:
+ * - `priorSince` is for every Change figure. The current window runs from
+ *   `since` to now, so it holds days-1 whole days plus the part of today that
+ *   has passed. The prior window has the same length and ends where the
+ *   current one starts: [since - (now - since), since). Comparing against a
+ *   full `days` days instead made flat traffic read as a loss. It goes to
+ *   get_total_clicks and p_prior_since of get_link_click_windows.
+ * - `chartPriorSince` is IST midnight `days` days before `since`, so the
+ *   dotted prior line on a chart is made of whole day buckets.
  */
 export function rangeWindow(range: Exclude<TimeRange, 'all'>, now?: Date): BoundedRangeWindow
 export function rangeWindow(range: TimeRange, now?: Date): RangeWindow
 export function rangeWindow(range: TimeRange, now: Date = new Date()): RangeWindow {
-  if (range === 'all') return { since: null, priorSince: null, days: null }
+  if (range === 'all') return { since: null, priorSince: null, chartPriorSince: null, days: null }
   const days = RANGE_DAYS[range]
   const since = windowStart(now, days)
   return {
     since: new Date(since),
-    priorSince: new Date(since - days * MS_PER_DAY),
+    priorSince: new Date(since - (now.getTime() - since)),
+    chartPriorSince: new Date(since - days * MS_PER_DAY),
     days,
   }
 }
@@ -180,7 +197,8 @@ export interface CountResult {
 
 /**
  * Clicks in the prior window: a count from `priorSince` to now (`combined`)
- * minus the current window's count. One count over both windows keeps the
+ * minus the current window's count. With the equal-length `priorSince` from
+ * rangeWindow, what is left is exactly [priorSince, since). One count over both windows keeps the
  * link ids in the RPC's POST body instead of a GET URL. Null when there is no
  * prior window or either count failed, so a trend never compares against a
  * zero that only means "the query failed".

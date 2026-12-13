@@ -7,7 +7,7 @@ export async function POST(request: Request) {
   const supabase = await createClient()
 
   try {
-    const { error } = await supabase.auth.signOut()
+    const { error } = await supabase.auth.signOut({ scope: 'local' })
     if (error) {
       console.error('[signout] auth.signOut:', error)
     }

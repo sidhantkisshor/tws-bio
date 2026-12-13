@@ -1,5 +1,24 @@
-import { describe, it, expect } from 'vitest'
-import { checkDestination, checkDestinations } from '../destinationCheck'
+import { describe, it, expect, vi } from 'vitest'
+import { checkDestination, checkDestinations, type ResolveHost } from '../destinationCheck'
+
+// Tests that do not pass their own resolver must never reach real DNS: every
+// name resolves to a public address.
+vi.mock('node:dns/promises', () => ({
+  lookup: vi.fn(async () => [{ address: '93.184.216.34', family: 4 }]),
+}))
+
+/** A fake resolver driven by a table of host to addresses (or an Error). Records every host. */
+function fakeResolver(table: Record<string, string[] | Error>) {
+  const hosts: string[] = []
+  const impl: ResolveHost = async (host) => {
+    hosts.push(host)
+    const entry = table[host]
+    if (!entry) throw new Error(`unexpected lookup ${host}`)
+    if (entry instanceof Error) throw entry
+    return entry.map((address) => ({ address }))
+  }
+  return { impl, hosts }
+}
 
 type Reply = { status: number; location?: string } | Error
 
@@ -256,5 +275,101 @@ describe('checkDestinations', () => {
     const f = fakeFetch({ 'HEAD https://a.com/': { status: 200 }, 'HEAD https://b.com/': { status: 200 } })
     const out = await checkDestinations(['https://a.com/', 'https://b.com/'], 1, { fetchImpl: f.impl })
     expect(out.map((r) => r.status)).toEqual(['ok', 'ok'])
+  })
+})
+
+describe('checkDestination DNS check', () => {
+  it('blocks a name that resolves to 127.0.0.1 without calling fetch', async () => {
+    const f = fakeFetch({})
+    const dns = fakeResolver({ 'loop.example.com': ['127.0.0.1'] })
+    const r = await checkDestination('http://loop.example.com:9001/next', { fetchImpl: f.impl, lookupImpl: dns.impl })
+    expect(r).toMatchObject({ status: 'blocked', finalUrl: 'http://loop.example.com:9001/next' })
+    expect(f.calls).toHaveLength(0)
+  })
+
+  it('blocks a name that resolves to ::1', async () => {
+    const f = fakeFetch({})
+    const dns = fakeResolver({ 'loop6.example.com': ['::1'] })
+    const r = await checkDestination('https://loop6.example.com/', { fetchImpl: f.impl, lookupImpl: dns.impl })
+    expect(r.status).toBe('blocked')
+    expect(f.calls).toHaveLength(0)
+  })
+
+  it('blocks a name that resolves to a private IPv4-mapped IPv6 address', async () => {
+    const f = fakeFetch({})
+    const dns = fakeResolver({ 'mapped.example.com': ['::ffff:10.0.0.1'] })
+    const r = await checkDestination('https://mapped.example.com/', { fetchImpl: f.impl, lookupImpl: dns.impl })
+    expect(r.status).toBe('blocked')
+  })
+
+  it('blocks a name with one public and one private address', async () => {
+    const f = fakeFetch({})
+    const dns = fakeResolver({ 'mixed.example.com': ['93.184.216.34', '10.0.0.7'] })
+    const r = await checkDestination('https://mixed.example.com/', { fetchImpl: f.impl, lookupImpl: dns.impl })
+    expect(r.status).toBe('blocked')
+    expect(f.calls).toHaveLength(0)
+  })
+
+  it('allows a name that resolves only to public addresses', async () => {
+    const f = fakeFetch({ 'HEAD https://pub.example.com/': { status: 200 } })
+    const dns = fakeResolver({ 'pub.example.com': ['93.184.216.34', '2606:2800:220:1:248:1893:25c8:1946'] })
+    const r = await checkDestination('https://pub.example.com/', { fetchImpl: f.impl, lookupImpl: dns.impl })
+    expect(r).toMatchObject({ status: 'ok', httpStatus: 200 })
+    expect(dns.hosts).toEqual(['pub.example.com'])
+  })
+
+  it('does not look up an IP literal', async () => {
+    const f = fakeFetch({ 'HEAD http://93.184.216.34/': { status: 200 }, 'HEAD http://[2606:2800:220:1::1]/': { status: 200 } })
+    const dns = fakeResolver({})
+    expect((await checkDestination('http://93.184.216.34/', { fetchImpl: f.impl, lookupImpl: dns.impl })).status).toBe('ok')
+    expect((await checkDestination('http://[2606:2800:220:1::1]/', { fetchImpl: f.impl, lookupImpl: dns.impl })).status).toBe('ok')
+    expect(dns.hosts).toEqual([])
+  })
+
+  it('blocks a redirect hop to a name that resolves to a private address', async () => {
+    const f = fakeFetch({ 'HEAD https://a.com/': { status: 302, location: 'http://rebind.example.net/admin' } })
+    const dns = fakeResolver({
+      'a.com': ['93.184.216.34'],
+      'rebind.example.net': ['169.254.169.254'],
+    })
+    const r = await checkDestination('https://a.com/', { fetchImpl: f.impl, lookupImpl: dns.impl })
+    expect(r).toMatchObject({ status: 'blocked', finalUrl: 'http://rebind.example.net/admin' })
+    expect(f.calls).toHaveLength(1)
+    expect(dns.hosts).toEqual(['a.com', 'rebind.example.net'])
+  })
+
+  it('gives error, not a throw, when the resolver fails', async () => {
+    const f = fakeFetch({})
+    const dns = fakeResolver({ 'gone.example.com': Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'ENOTFOUND' }) })
+    const r = await checkDestination('https://gone.example.com/', { fetchImpl: f.impl, lookupImpl: dns.impl })
+    expect(r).toMatchObject({ status: 'error', finalUrl: 'https://gone.example.com/' })
+    expect(f.calls).toHaveLength(0)
+  })
+
+  it('gives error when the resolver returns no addresses', async () => {
+    const f = fakeFetch({})
+    const dns = fakeResolver({ 'empty.example.com': [] })
+    const r = await checkDestination('https://empty.example.com/', { fetchImpl: f.impl, lookupImpl: dns.impl })
+    expect(r.status).toBe('error')
+  })
+
+  it('times out when the resolver never answers, within the check time limit', async () => {
+    const f = fakeFetch({})
+    const slow: ResolveHost = () => new Promise(() => {})
+    const started = Date.now()
+    const r = await checkDestination('https://slow.example.com/', { fetchImpl: f.impl, lookupImpl: slow, timeoutMs: 20 })
+    expect(r.status).toBe('timeout')
+    expect(Date.now() - started).toBeLessThan(2000)
+    expect(f.calls).toHaveLength(0)
+  })
+
+  it('reports a batch URL whose name resolves inside as blocked and still checks the rest', async () => {
+    const f = fakeFetch({ 'HEAD https://ok.example.com/': { status: 200 } })
+    const dns = fakeResolver({ 'ok.example.com': ['93.184.216.34'], 'in.example.com': ['127.0.0.1'] })
+    const out = await checkDestinations(['https://in.example.com/', 'https://ok.example.com/'], 2, {
+      fetchImpl: f.impl,
+      lookupImpl: dns.impl,
+    })
+    expect(out.map((r) => r.status)).toEqual(['blocked', 'ok'])
   })
 })
