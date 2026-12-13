@@ -378,12 +378,13 @@ export type Database = {
         Args: { p_ids: string[] }
         Returns: Database['public']['Tables']['links']['Row'][]
       }
-      resource_drop_link_id: {
-        Args: { p_slug: string }
+      resource_drop_link_id_keyed: {
+        Args: { p_key: string; p_slug: string }
         Returns: string | null
       }
-      record_click_and_increment: {
+      record_click_keyed: {
         Args: {
+          p_key: string
           p_link_id: string
           p_ip_address?: string
           p_user_agent?: string
