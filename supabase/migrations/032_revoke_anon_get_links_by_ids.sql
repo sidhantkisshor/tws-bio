@@ -1,7 +1,8 @@
 -- Migration 032: Stop anyone calling get_links_by_ids
 --
--- NOT YET APPLIED. Apply only AFTER the app version that no longer calls it is
--- live in production (audit 2026-12-13: useLinks.ts lost its signed-out branch).
+-- APPLIED to production on 2026-12-13, after the app that no longer calls it
+-- (PR 21: useLinks.ts lost its signed-out branch) went live. Verify passed.
+-- Anywhere else: apply only once that app version is live.
 -- Before that, signed-out visitors with old `anon_links` ids in localStorage
 -- would get the "Your links did not load" panel.
 --

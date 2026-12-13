@@ -113,6 +113,8 @@ function visit(shortCode: string, { method = 'GET', userAgent = CHROME_DESKTOP, 
   return GET(request, { params: Promise.resolve({ shortCode }) })
 }
 
+const CLICK_KEY = 'test-click-key'
+
 /** Run every task the route handed to after(), as Next.js does once the response is sent. */
 async function runAfterTasks() {
   for (const [task] of vi.mocked(after).mock.calls) {
@@ -120,9 +122,9 @@ async function runAfterTasks() {
   }
 }
 
-/** The arguments of every record_click_and_increment call made so far. */
+/** The arguments of every record_click_keyed call made so far. */
 function recordedClicks() {
-  return rpc.mock.calls.filter(([fn]) => fn === 'record_click_and_increment').map(([, args]) => args)
+  return rpc.mock.calls.filter(([fn]) => fn === 'record_click_keyed').map(([, args]) => args)
 }
 
 async function expectNoClick() {
@@ -135,7 +137,7 @@ async function expectOneClick() {
   await runAfterTasks()
   const clicks = recordedClicks()
   expect(clicks).toHaveLength(1)
-  expect(clicks[0]).toMatchObject({ p_link_id: LINK_ID })
+  expect(clicks[0]).toMatchObject({ p_key: CLICK_KEY, p_link_id: LINK_ID })
 }
 
 beforeEach(() => {
@@ -145,10 +147,11 @@ beforeEach(() => {
   // Click tagging stays off, so a click task never reaches for the tag server.
   // The fetch stub is a backstop: nothing in this file may leave the machine.
   vi.stubEnv('SGTM_CLICKS', undefined)
+  vi.stubEnv('CLICK_WRITE_KEY', CLICK_KEY)
   vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('route tests must not reach the network'))))
   results = {
     get_link_by_short_code: { data: [makeLink()], error: null },
-    record_click_and_increment: { data: null, error: null },
+    record_click_keyed: { data: null, error: null },
   }
   rpc.mockImplementation((fn) => rpcBuilder(results[fn] ?? { data: null, error: null }))
 })
@@ -385,5 +388,22 @@ describe('GET /[shortCode], a deep link', () => {
     const res = await visit(CODE, { userAgent: IPHONE_SAFARI })
     expect(res.status).toBe(200)
     await expectOneClick()
+  })
+})
+
+describe('click write key', () => {
+  it('records clicks only through the keyed RPC, never the unkeyed one', async () => {
+    await visit(CODE)
+    await expectOneClick()
+    expect(rpc.mock.calls.map(([fn]) => fn)).not.toContain('record_click_and_increment')
+  })
+
+  it('still redirects without the key, but records nothing and logs why', async () => {
+    vi.stubEnv('CLICK_WRITE_KEY', '  ')
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const res = await visit(CODE)
+    expect(res.status).toBe(307)
+    await expectNoClick()
+    expect(error).toHaveBeenCalledWith('CLICK_WRITE_KEY is not set: click not recorded')
   })
 })

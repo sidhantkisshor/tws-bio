@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest, after } from 'next/server'
 import { GET } from '../route'
 
@@ -27,6 +27,7 @@ vi.mock('next/server', async (importOriginal) => ({
 }))
 
 const SLUG = 'nifty-options-101'
+const CLICK_KEY = 'test-click-key'
 const DROP_LINK_ID = '3e2d1c0b-9a8f-4e7d-8c6b-5a4f3e2d1c0b'
 
 const CHROME_DESKTOP =
@@ -74,10 +75,16 @@ function expectDropRedirect(res: Response) {
 beforeEach(() => {
   vi.clearAllMocks()
   results = {
-    resource_drop_link_id: { data: DROP_LINK_ID, error: null },
-    record_click_and_increment: { data: null, error: null },
+    resource_drop_link_id_keyed: { data: DROP_LINK_ID, error: null },
+    record_click_keyed: { data: null, error: null },
   }
   rpc.mockImplementation((fn) => rpcBuilder(results[fn] ?? { data: null, error: null }))
+  vi.stubEnv('CLICK_WRITE_KEY', CLICK_KEY)
+})
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
 })
 
 describe('GET /r/[slug]', () => {
@@ -88,9 +95,9 @@ describe('GET /r/[slug]', () => {
 
     await runAfterTasks()
     // The click lands on the slug's own links row, found or created first.
-    expect(rpc.mock.calls.map(([fn]) => fn)).toEqual(['resource_drop_link_id', 'record_click_and_increment'])
-    expect(rpc.mock.calls[0][1]).toEqual({ p_slug: SLUG })
-    expect(rpc.mock.calls[1][1]).toMatchObject({ p_link_id: DROP_LINK_ID })
+    expect(rpc.mock.calls.map(([fn]) => fn)).toEqual(['resource_drop_link_id_keyed', 'record_click_keyed'])
+    expect(rpc.mock.calls[0][1]).toEqual({ p_key: CLICK_KEY, p_slug: SLUG })
+    expect(rpc.mock.calls[1][1]).toMatchObject({ p_key: CLICK_KEY, p_link_id: DROP_LINK_ID })
   })
 
   it.each([
@@ -155,4 +162,16 @@ describe('GET /r/[slug]', () => {
       expect(rpc).not.toHaveBeenCalled()
     },
   )
+})
+
+describe('GET /r/[slug] without the click write key', () => {
+  it('still redirects, but calls no RPC and logs why', async () => {
+    vi.stubEnv('CLICK_WRITE_KEY', undefined)
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const res = await visit(SLUG)
+    expectDropRedirect(res)
+    await runAfterTasks()
+    expect(rpc).not.toHaveBeenCalled()
+    expect(error).toHaveBeenCalledWith('CLICK_WRITE_KEY is not set: click not recorded')
+  })
 })

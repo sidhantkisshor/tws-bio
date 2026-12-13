@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse, after } from 'next/server'
-import { CLICK_RPC_TIMEOUT_MS, clientIp, shouldRecordClick } from '@/lib/clickContext'
+import { CLICK_RPC_TIMEOUT_MS, clickWriteKey, clientIp, shouldRecordClick } from '@/lib/clickContext'
 import { readUtm } from '@/lib/forwardParams'
 import { notFoundResponse } from '@/lib/linkPages'
 import { MAX_TRACKED_SLUG, isResourceDropSlug, resourceDropDestination } from '@/lib/resourceDrop'
@@ -21,7 +21,7 @@ const supabase = createClient<Database>(
 //
 // The redirect never waits on the database. The click is recorded afterwards
 // against a `links` row with short_code 'r/{slug}', which
-// `resource_drop_link_id` (migration 021) finds or creates on first click, so
+// `resource_drop_link_id_keyed` (migrations 021 and 033) finds or creates on first click, so
 // every video shows up in the dashboard with its own click history.
 export async function GET(
   request: NextRequest,
@@ -60,18 +60,24 @@ export async function GET(
   // which Next.js answers by running this handler.
   if (shouldRecordClick(request.method, userAgent) && slug.length <= MAX_TRACKED_SLUG) {
     after(async () => {
+      // Both calls need the server-only key (migration 033). Without it the
+      // database would refuse them, so skip them and say why.
+      const key = clickWriteKey()
+      if (!key) { console.error('CLICK_WRITE_KEY is not set: click not recorded'); return }
+
       // One bound for both calls, so a hung database cannot keep the function
       // alive past it, however the time splits between them.
       const signal = AbortSignal.timeout(CLICK_RPC_TIMEOUT_MS)
       try {
         const { data: linkId, error } = await supabase
-          .rpc('resource_drop_link_id', { p_slug: slug })
+          .rpc('resource_drop_link_id_keyed', { p_key: key, p_slug: slug })
           .abortSignal(signal)
-        if (error) { console.error('resource_drop_link_id failed:', error); return }
+        if (error) { console.error('resource_drop_link_id_keyed failed:', error); return }
         if (!linkId) return
 
         const { error: clickError } = await supabase
-          .rpc('record_click_and_increment', {
+          .rpc('record_click_keyed', {
+            p_key: key,
             p_link_id: linkId,
             p_ip_address: ip ?? undefined,
             p_user_agent: userAgent || undefined,

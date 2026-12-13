@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse, after } from 'next/server'
-import { CLICK_RPC_TIMEOUT_MS, clientIp, shouldRecordClick } from '@/lib/clickContext'
+import { CLICK_RPC_TIMEOUT_MS, clickWriteKey, clientIp, shouldRecordClick } from '@/lib/clickContext'
 import { toAndroidLaunchUri } from '@/lib/deeplinks'
 import { readUtm } from '@/lib/forwardParams'
 import { brandPageHtml, deadLinkResponse, notFoundResponse, unavailableResponse } from '@/lib/linkPages'
@@ -23,7 +23,7 @@ import { attributionSource } from '@/lib/shortLinkAttribution'
 import type { Database } from '@/types/database'
 
 // This route only calls SECURITY DEFINER RPCs (get_link_by_short_code,
-// record_click_and_increment), so it never needs the caller's session. A
+// record_click_keyed), so it never needs the caller's session. A
 // module-level anon client skips the per-request cookies() await and cookie-jar
 // copy the @supabase/ssr server client pays on the app's hottest path.
 const supabase = createClient<Database>(
@@ -146,8 +146,14 @@ export async function GET(
       const browserName = getBrowser(userAgent)
       const osName = getOS(userAgent)
 
-      const recordClick = supabase
-        .rpc('record_click_and_increment', {
+      // The click write needs the server-only key (migration 033). Without
+      // it the database would refuse the call, so skip it and say why.
+      const key = clickWriteKey()
+      if (!key) console.error('CLICK_WRITE_KEY is not set: click not recorded')
+
+      const recordClick = !key ? Promise.resolve() : supabase
+        .rpc('record_click_keyed', {
+          p_key: key,
           p_link_id: link.id,
           p_ip_address: ip ?? undefined,
           p_user_agent: userAgent || undefined,

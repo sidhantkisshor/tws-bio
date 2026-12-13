@@ -382,6 +382,29 @@ export type Database = {
         Args: { p_slug: string }
         Returns: string | null
       }
+      resource_drop_link_id_keyed: {
+        Args: { p_key: string; p_slug: string }
+        Returns: string | null
+      }
+      record_click_keyed: {
+        Args: {
+          p_key: string
+          p_link_id: string
+          p_ip_address?: string
+          p_user_agent?: string
+          p_referrer_url?: string
+          p_browser_name?: string
+          p_os_name?: string
+          p_device_type?: Database['public']['Enums']['device_type']
+          p_utm_source?: string
+          p_utm_medium?: string
+          p_utm_campaign?: string
+          p_utm_term?: string
+          p_utm_content?: string
+          p_country?: string
+        }
+        Returns: undefined
+      }
       record_click_and_increment: {
         Args: {
           p_link_id: string
