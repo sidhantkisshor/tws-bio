@@ -21,6 +21,9 @@
 --   1. SELECT short_code, original_url, title, link_type, ios_deep_link,
 --        android_deep_link, fallback_url, is_active, expires_at, max_clicks
 --      FROM public.links WHERE short_code IN ('cp', 'kit', 'dhan');
+--      Read is_active, expires_at and max_clicks for cp and kit. The UPDATEs do
+--      not change them, so a link that is off, expired or out of clicks stays
+--      dead after this runs. Fix that row in the dashboard first.
 --   2. Every other link to a retired offer or a dead host. Review each row:
 --      SELECT short_code, original_url, is_active, total_clicks
 --      FROM public.links
