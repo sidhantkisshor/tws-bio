@@ -18,7 +18,7 @@ export default function SignupPage() {
         <div className="grid gap-2">
           <h1 className="type-h2 text-ink">Accounts are invite-only</h1>
           <p className="text-[15px] leading-relaxed text-text-2">
-            tws.bio is the link tool of the Trading with Sidhant team. There is no public sign-up:
+            tws.bio is the link tool of the Trading With Sidhant team. There is no public sign-up:
             Sidhant creates each account. If you are on the team and need one, ask him.
           </p>
         </div>
