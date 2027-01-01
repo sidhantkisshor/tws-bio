@@ -1,6 +1,6 @@
 -- 035: repoint two short links that open retired offers
 --
--- NOT APPLIED. Data only, no schema change. Run in the Supabase SQL editor.
+-- APPLIED 2027-01-01. Data only, no schema change. Applied to production via Supabase API.
 --
 -- What changes:
 --   cp   Dhan sign-up            -> https://twsgurukulx.com/hitpoint-live-invite

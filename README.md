@@ -14,8 +14,7 @@ Next.js 16 (App Router), React 19, TypeScript 5, Tailwind CSS v4, Supabase (Post
 
 1. Use Node 24 and run `npm install`.
 2. Create a Supabase project. On its empty database, run every file in `supabase/migrations/` in filename order (SQL editor or `psql`).
-   - 001 to 021 are applied to production. The numbered files from 022 on are written but not yet applied to production. Each of those has a read-only preflight in its header to run against production first.
-   - Do not run `supabase/migrations-pending/`. Each file there waits for something outside this repo, named in its header.
+   - 001 to 036 are applied to production. Any future migration waiting on something outside this repo belongs in `supabase/migrations-pending/`.
    - The timestamped `20250715073856_drop_public_links_policy.sql` sorts last. It is a `DROP POLICY IF EXISTS`, so that position is fine.
 3. In Supabase Auth:
    - **Providers:** enable Google.

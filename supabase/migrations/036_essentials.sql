@@ -1,13 +1,8 @@
 -- 036: tws.bio/essentials -> https://twsgurukulx.com/essentials
 --
--- NOT APPLIED. Data only, no schema change. Run in the Supabase SQL editor.
---
--- APPLY ONLY AFTER https://twsgurukulx.com/essentials answers 200. On
--- 2027-01-01 it answered 404, and a short link to it would show that 404.
---
--- It waits in supabase/migrations-pending/ so that running every file in
--- supabase/migrations/ cannot publish the link early. Once it is applied, move
--- it to supabase/migrations/ and update the note in CLAUDE.md.
+-- APPLIED 2027-01-01. Data only, no schema change. Applied to production via
+-- Supabase API after https://twsgurukulx.com/essentials returned 200, and moved
+-- from supabase/migrations-pending/ to supabase/migrations/.
 --
 -- The new row belongs to the owner of tws.bio/cp, so it appears in the same
 -- dashboard. create_link cannot be used here: it needs a signed-in session.
