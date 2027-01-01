@@ -10,10 +10,10 @@ import { cn } from '@/lib/utils'
 export const metadata: Metadata = {
   // Absolute: the root layout's "%s - tws.bio" template would repeat the name.
   title: { absolute: 'tws.bio - members only' },
-  description: 'A private room of Trading with Sidhant. Entry is by invitation.',
+  description: 'A private room of Trading With Sidhant. Entry is by invitation.',
   openGraph: {
     title: 'tws.bio: members only',
-    description: 'A private room of Trading with Sidhant. Entry is by invitation.',
+    description: 'A private room of Trading With Sidhant. Entry is by invitation.',
     url: '/',
     siteName: 'tws.bio',
     type: 'website',

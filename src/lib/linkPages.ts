@@ -55,7 +55,7 @@ export function brandPageHtml(opts: {
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F3F0EA">
-<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#131819">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0B0F17">
 ${opts.headHtml ?? ''}<title>${opts.title}</title>
 <style>
 ${SHELL_COLORS}
@@ -127,7 +127,7 @@ export function deadLinkResponse(
     // The status code is the small label; the sentence-case reason is the h1.
     cardHtml: `${statusHeading(eyebrow)}
 <p>${message}</p>
-<a class="btn" href="${TRUSTED_HOME_URL}">Go to Trading with Sidhant</a>
+<a class="btn" href="${TRUSTED_HOME_URL}">Go to Trading With Sidhant</a>
 <p class="alt"><a href="${safeHomeUrl}">Open ${safeDomain}</a></p>`,
     extraCss: ALT_LINK_CSS,
   })

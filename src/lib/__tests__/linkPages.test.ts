@@ -40,7 +40,7 @@ describe('deadLinkResponse', () => {
 
   it('sends followers to the business site, and keeps the link tool as a quiet second link', async () => {
     const html = await deadLinkResponse(410, '410: LINK EXPIRED', 'Past its date.', 'https://tws.bio').text()
-    expect(html).toContain('<a class="btn" href="https://tradingwithsidhant.com">Go to Trading with Sidhant</a>')
+    expect(html).toContain('<a class="btn" href="https://tradingwithsidhant.com">Go to Trading With Sidhant</a>')
     expect(html).toContain('<p class="alt"><a href="https://tws.bio">Open tws.bio</a></p>')
   })
 
@@ -108,7 +108,7 @@ describe('brandPageHtml', () => {
 
   it('adds nothing to the head when headHtml is absent', () => {
     const html = brandPageHtml({ title: 'T', cardHtml: '<p>x</p>' })
-    expect(html).toContain('<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#131819">\n<title>T</title>')
+    expect(html).toContain('<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0B0F17">\n<title>T</title>')
   })
 })
 

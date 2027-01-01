@@ -20,24 +20,24 @@ export const metadata: Metadata = {
   // Each page sets its own title ("Links", "Sign in"); the template adds the
   // site name. A page with no title gets plain "tws.bio".
   title: { default: "tws.bio", template: "%s - tws.bio" },
-  description: "The private link tool of Trading with Sidhant.",
+  description: "The private link tool of Trading With Sidhant.",
   openGraph: {
     title: "tws.bio: members only",
-    description: "The private link tool of Trading with Sidhant.",
+    description: "The private link tool of Trading With Sidhant.",
     siteName: "tws.bio",
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
     title: "tws.bio: members only",
-    description: "The private link tool of Trading with Sidhant.",
+    description: "The private link tool of Trading With Sidhant.",
   },
 };
 
 export const viewport: Viewport = {
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#F3F0EA" },
-    { media: "(prefers-color-scheme: dark)", color: "#131819" },
+    { media: "(prefers-color-scheme: dark)", color: "#0B0F17" },
   ],
 };
 

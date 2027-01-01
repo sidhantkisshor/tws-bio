@@ -4,7 +4,7 @@ import { Wordmark } from '@/components/Wordmark'
 
 /**
  * The slim masthead of the public pages (/, /login, /signup): the
- * wordmark and "by Trading with Sidhant" on one ruled row. A server component
+ * wordmark and "by Trading With Sidhant" on one ruled row. A server component
  * with no auth state of its own: each page passes the `Navbar` island as
  * `children` for the signed-in "Dashboard" link. There is no filled button here: the one amber
  * fill on each public page belongs to its main action.
@@ -20,7 +20,7 @@ export function PublicNav({ children }: { children?: ReactNode }) {
         >
           <Wordmark />
         </Link>
-        <span className="min-w-0 truncate text-[13px] text-text-3">by Trading with Sidhant</span>
+        <span className="min-w-0 truncate text-[13px] text-text-3">by Trading With Sidhant</span>
         {children && <div className="ml-auto flex shrink-0 items-center">{children}</div>}
       </div>
     </header>

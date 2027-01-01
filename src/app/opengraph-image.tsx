@@ -46,7 +46,7 @@ export default function OpenGraphImage() {
           }}
         >
           <div style={{ display: 'flex', fontSize: 44, fontWeight: 700, letterSpacing: '-0.01em' }}>tws.bio</div>
-          <div style={{ display: 'flex', fontSize: 28, color: TEXT_3 }}>by Trading with Sidhant</div>
+          <div style={{ display: 'flex', fontSize: 28, color: TEXT_3 }}>by Trading With Sidhant</div>
         </div>
 
         <div

@@ -5,7 +5,7 @@ import { Toaster } from '@/components/ui/sonner'
 
 export const metadata: Metadata = {
   title: 'Sign in',
-  description: 'Sign in to tws.bio, the link tool of the Trading with Sidhant team.',
+  description: 'Sign in to tws.bio, the link tool of the Trading With Sidhant team.',
 }
 
 export default function LoginPage() {
